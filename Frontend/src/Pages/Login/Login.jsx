@@ -51,7 +51,7 @@ try{
           className='w-full border mt-6 p-3 rounded-lg bg-green-700 py-4 text-white shadow-lg hover:bg-green-800 transition'>Login</button>
         </div>
         <div className="">
-          <button type='button' onClick={()=>{nav('/ragister')}}
+          <button type='button' onClick={()=>{nav('/register')}}
           className='w-full mt-4'>"Doesn't have an account? Register"</button>
         </div>
       </form>

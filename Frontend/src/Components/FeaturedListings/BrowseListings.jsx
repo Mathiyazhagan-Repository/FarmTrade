@@ -10,21 +10,21 @@ const BrowseListings = ({ selectedCategory, searchTerm, favorites, setFavorites 
 
   const [animals, setAnimals] = useState([])
 
-    const fetchAnimals = async () => {
+  const fetchAnimals = async () => {
     try {
       const res = await api.get('/animals')
-       setAnimals(res.data.data)
+      setAnimals(res.data.data)
 
     } catch (error) {
       console.log(error);
 
     }
   }
-    useEffect(() => {
+  useEffect(() => {
     fetchAnimals()
   }, [])
 
-    let filteredAnimals = animals.filter((ani) => {
+  let filteredAnimals = animals.filter((ani) => {
     const categoryMatch = selectedCategory === "All" || ani.category === selectedCategory
     const searchMatch = ani.title.toLowerCase()
       .includes(searchTerm.toLowerCase())

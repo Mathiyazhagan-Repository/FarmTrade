@@ -22,7 +22,7 @@ router.put('/:id', protect, authorize("admin"), updateAnimal)
 
 router.delete('/:id', protect, authorize("admin"),deleteAnimal)
 
-router.post('/', protect, authorize("admin"),createAnimal)
+router.post('/', protect, authorize("admin"),upload.single('image'),createAnimal)
 
 
 export default router
