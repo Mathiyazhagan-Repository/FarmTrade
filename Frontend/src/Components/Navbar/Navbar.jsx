@@ -21,7 +21,7 @@ const Navbar = ({favorites}) => {
 <div className={`${menuOpen?"flex":"hidden"} flex-1 justify-end items-center flex-col absolute top-20 left-0 w-full bg-green-700 p-6 md:flex md:flex-row md:static md:w-auto md:bg-transparent `}>
           <ul className='flex flex-col gap-4 md:flex md:flex-row'>
             <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/')}}>Home</li>
-            <li className='cursor-pointer hover:text-yellow-300'>Browse Livestock</li>
+            <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/browse')}}>Browse Livestock</li>
             <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/list-animal')}}>List Animal</li>
             <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/favorites')}}>❤️ Favorites ({favorites.length})</li>
             <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/dashboard')}}>Dashboard</li>

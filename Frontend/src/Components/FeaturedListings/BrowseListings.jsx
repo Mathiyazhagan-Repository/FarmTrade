@@ -26,8 +26,7 @@ const BrowseListings = ({ selectedCategory, searchTerm, favorites, setFavorites 
 
   let filteredAnimals = animals.filter((ani) => {
     const categoryMatch = selectedCategory === "All" || ani.category === selectedCategory
-    const searchMatch = ani.title.toLowerCase()
-      .includes(searchTerm.toLowerCase())
+    const searchMatch = ani.title.toLowerCase().includes(searchTerm.toLowerCase())
     return categoryMatch && searchMatch
   })
 

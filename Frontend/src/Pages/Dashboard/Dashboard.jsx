@@ -27,7 +27,7 @@ const Dashboard = ({ favorites }) => {
   const handleDelete = async () => {
 
     try{
-        const aniData=await api.delete(`/animals/${selectedAnimal._id}`)
+        await api.delete(`/animals/${selectedAnimal._id}`)
         setMyAnimals(myAnimals.filter(data=>data._id!== selectedAnimal._id))
         alert('Deleted Successfully')
     }catch(error){
@@ -70,7 +70,7 @@ const Dashboard = ({ favorites }) => {
             myAnimals.length === 0 ? <p className='text-center text-gray-500'>No listings found</p> :
               myAnimals.map((data) => (
                 <div key={data._id} className='border bg-white rounded-lg p-5 hover:shadow-lg transition'>
-                  <h3 className='text-5xl text-center'>{data.image}</h3>
+                  <img src={`http://localhost:5000${data.image}`} alt={data.title} className="w-full h-43 object-cover rounded-lg"/>
                   <h3 className='text-xl font bold mt-3'> {data.title}</h3>
                   <p className='mt-3 text-gray-600'>Category: {data.category}</p>
                   <p className='text-gray-600'>Location: {data.location}</p>

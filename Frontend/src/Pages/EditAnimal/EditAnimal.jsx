@@ -34,7 +34,7 @@ const EditAnimal = () => {
     if (!formData) {
         return <h2 className="text-center mt-10">Loading...</h2>;
       }
-      const{title,category,price,location,description,image}=formData
+      const{title,category,price,age,location,description,image}=formData
 
         const handleChange=(e)=>{
             let{name,value}=e.target
@@ -55,17 +55,29 @@ const EditAnimal = () => {
 
 return (
 <div className='max-w-2xl mx-auto bg-white shadow-lg rounded-xl p-8 mt-10'>
-      <form action=""  className='space-y-5' onSubmit={handleSubmit} >
-        <h2 className='text-3xl font-bold text-center text-green-700 mb-8'>🐄 Edit Animal</h2>
+      <form action=""  className='max-w-2xl mx-auto bg-white shadow-lg rounded-lg p-8' onSubmit={handleSubmit} >
+        <h1 className='text-3xl font-bold text-center text-green-700 mb-8'>🐄 Edit Animal</h1>
         <div>
           <label className=' block font-semibold mb-2' htmlFor="title">Animal Title</label>
           <input type="text" placeholder="Enter animal title" value={title} name="title" id="title" onChange={handleChange}
            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
         </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="category">Category</label>
-          <input type="text" value={category} name="category" id="category" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
+        <div className="mb-5">
+          <label className="block font-semibold mb-2">
+            Category
+          </label>
+
+          <select
+            name="category"
+            value={category}
+            onChange={handleChange}
+            className="w-full border rounded-lg p-3"
+          >
+            <option value="Cow">Cow</option>
+            <option value="Goat">Goat</option>
+            <option value="Hen">Hen</option>
+            <option value="Pig">Pig</option>
+          </select>
         </div>
         <div>
             <label className=' block font-semibold mb-2' htmlFor="price">Price</label>
@@ -87,15 +99,39 @@ return (
           <input type="number" value={seller.number} readOnly name="sellerPhone" id="phone" onChange={handleChange}
           className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
         </div> */}
+        <div className="mb-5">
+          <label className="block font-semibold mb-2">
+            Age
+          </label>
+
+          <input
+            type="text"
+            name="age"
+            value={age}
+            onChange={handleChange}
+            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"
+          />
+        </div>
         <div>
           <label className=' block font-semibold mb-2' htmlFor="description">Description</label>
           <textarea name="description" value={description} id="description" onChange={handleChange}
           className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"></textarea> 
         </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="image">Image</label>
+        {/* <div>
+          <label className=' block font-semibold mb-2' htmlFor="image">Current Image</label>
           <input type="text" name="image" value={image} id="image" onChange={handleChange}
           className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
+        </div> */}
+        <div className="mb-5">
+          <p className="font-semibold mb-2">
+            Current Image
+          </p>
+
+          <img
+            src={`http://localhost:5000${image}`}
+            alt={title}
+            className="w-full h-48 object-cover rounded-lg"
+          />
         </div>
         <div className='flex gap-4'>
             <button type='submit' className='flex-1 bg-green-700 py-3 text-white rounded-lg hover:bg-green-800 transition'>Update Listing</button>        

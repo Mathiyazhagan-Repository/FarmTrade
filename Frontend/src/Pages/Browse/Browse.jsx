@@ -8,6 +8,8 @@ const Browse = ({ favorites, setFavorites }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState("All");
 
+  console.log(category);
+  
   useEffect(() => {
     fetchAnimals();
   }, [])
@@ -21,6 +23,11 @@ const Browse = ({ favorites, setFavorites }) => {
 
     }
   }
+  const filteredAnimals=animals.filter(data=>{
+    const selectedCategory= category==='All' || data.category===category;
+    const searchedAnimal= data.title.toLowerCase().includes(search.toLowerCase())
+    return selectedCategory && searchedAnimal;
+  })
   return (
     <div className='p-8'>
       <h2 className='text-3xl font-bold text-center mb-8'>Browse Animals</h2>
@@ -33,15 +40,23 @@ const Browse = ({ favorites, setFavorites }) => {
         <option>Hen</option>
         <option>Pig</option>
       </select>
-      <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'>
-        {
-          animals.map((data) => (
-            <ListingCard key={data._id} animal={data} favorites={favorites} setFavorites={setFavorites}>
+      {
+        filteredAnimals.length===0? (  
+              <p className="text-center text-gray-500 text-lg">
+                No animals found.
+              </p>
+            ) 
+            :      
+            <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'>
+                {
+                  filteredAnimals.map((data) => (
+                    <ListingCard key={data._id} animal={data} favorites={favorites} setFavorites={setFavorites}>
 
-            </ListingCard>
-          ))
-        }
-      </div>
+                    </ListingCard>
+                  ))
+                }
+            </div>
+      }
     </div>
   )
 }
