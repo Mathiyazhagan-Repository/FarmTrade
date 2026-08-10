@@ -38,7 +38,7 @@ const AppRoutes = ({ favorites, setFavorites }) => {
             <Favorites favorites={favorites} setFavorites={setFavorites} />
           </ProtectedRoute>
         } />
-        <Route path='editAnimal/:id'
+        <Route path='/editAnimal/:id'
           element={
             <ProtectedRoute>
               <EditAnimal />

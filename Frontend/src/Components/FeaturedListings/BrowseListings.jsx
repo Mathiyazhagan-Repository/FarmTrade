@@ -1,8 +1,7 @@
 import React from 'react'
 // import animals from '../../Data/animals'
 import ListingCard from '../ListingCard/ListingCard'
-import { useState } from 'react'
-import { useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import api from '../../Services/api'
 const BrowseListings = ({ selectedCategory, searchTerm, favorites, setFavorites }) => {
 

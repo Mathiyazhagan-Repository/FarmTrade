@@ -51,18 +51,83 @@ const AnimalDetails = () => {
         )
       }
 
-  return (
-    <div className='bg-white rounded-xl shadow-lg p-8 max-w-2xl mx-auto'>
-      {/* <h2 className='text-center text-5xl'>{animal.image}</h2> */}
-      <img src={`http://localhost:5000${animal.image}` } alt={animal.title} className='w-full h-80 object-cover rounded-lg'/>
-      <h3><span className='mt-4 text-3xl font-bold text-center'>{animal.title}</span></h3>
-      <p ><span className='font-semibold'>Catgory : {animal.category}</span> </p>
-      <p><span className='font-semibold'>Price   : ₹ {animal.price}</span> </p>
-      <p ><span className='font-semibold'>Location   : {animal.location}</span> </p>
-      <p className='mt-5'><span className='font-semibold'>Description:</span>
-        {" "}
-        {animal.description}
-      </p>
+return (
+  <div className="max-w-5xl mx-auto px-4 py-8">
+
+    <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+
+      <img
+        src={`http://localhost:5000${animal.image}`}
+        alt={animal.title}
+        className="w-full h-80 object-cover"
+      />
+
+      <div className="p-6">
+
+        <h1 className="text-3xl font-bold text-gray-800">
+          {animal.title}
+        </h1>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
+
+          <div>
+            <p className="text-gray-500">Category</p>
+            <p className="font-semibold text-gray-800">
+              {animal.category}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-gray-500">Price</p>
+            <p className="font-bold text-green-700">
+              ₹ {animal.price}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-gray-500">Age</p>
+            <p className="font-semibold text-gray-800">
+              {animal.age}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-gray-500">Location</p>
+            <p className="font-semibold text-gray-800">
+              {animal.location}
+            </p>
+          </div>
+
+        </div>
+
+        <div className="mt-6">
+
+          <h2 className="text-xl font-bold text-gray-800">
+            Description
+          </h2>
+
+          <p className="text-gray-600 mt-2 leading-relaxed">
+            {animal.description}
+          </p>
+
+        </div>
+
+        <button
+          onClick={() => nav('/browse')}
+          className="mt-8 px-6 py-3 bg-green-700 text-white rounded-lg hover:bg-green-800 transition"
+        >
+          ← Back to Browse
+        </button>
+
+      </div>
+
+    </div>
+
+  </div>
+);
+}
+export default AnimalDetails
+
       {/* <p className='mt-3'><span className='font-semibold'>Seller:</span>
         {" "}
         {animal.seller.name}
@@ -75,8 +140,7 @@ const AnimalDetails = () => {
         Contact Seller
       </a> */}
 
-      <button onClick={() => { nav('/browse') }} className='mt-2 px-6 py-2 border border-green-700 text-green-700 rounded-lg hover:bg-green-700 hover:text-white transition'>← Back </button>
-      {/* <h3 className='text-2xl font-bold mt-10 mb-4'>Ralated Animals</h3>
+            {/* <h3 className='text-2xl font-bold mt-10 mb-4'>Ralated Animals</h3>
 
       <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'>
         {relatedAnimals.length === 0 ? <h3 className='text-gray-700'>animal not found </h3>
@@ -85,8 +149,3 @@ const AnimalDetails = () => {
           ))
         }
       </div> */}
-    </div>
-  )
-}
-
-export default AnimalDetails

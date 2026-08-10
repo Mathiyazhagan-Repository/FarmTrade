@@ -4,11 +4,14 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../Services/api';
 
 const Login = () => {
+  
   const nav=useNavigate()
+
   const [formData, setFormData] = useState({
-  email: "",
-  password: "",
-});
+                                          email: "",
+                                          password: "",
+                                        });
+  const [error,setError]=useState("")
 const{email,password}=formData
 
 const handleChange = (e) => {
@@ -20,7 +23,11 @@ const handleChange = (e) => {
 const handleSubmit =async (e) => {
   e.preventDefault();
 try{
+    setError("")
     const res= await api.post('/api/auth/login',formData)
+
+    console.log(res.data);
+    
     localStorage.setItem("token",res.data.token)
     localStorage.setItem("role",res.data.role)
     localStorage.setItem("name",res.data.name)
@@ -28,9 +35,8 @@ try{
     nav('/')
 }catch(error){
   console.log(error);
-  alert('Wrong e-mail/password')
+  setError(error.response?.data?.message || "Unable to login. Please try again.")
 }
-
 };
   return (
     <div className='max-w-2xl mx-auto bg-white shadow-lg rounded-lg p-8'>
@@ -46,6 +52,9 @@ try{
           <input type="password"
           className='border w-full mb-5 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' value={password} name="password" id="password" onChange={handleChange}/>
         </div>
+        {
+          error && <p className='text-red-600 text-center mb-4'>{error}</p>
+        }
         <div className="">
           <button type="submit"
           className='w-full border mt-6 p-3 rounded-lg bg-green-700 py-4 text-white shadow-lg hover:bg-green-800 transition'>Login</button>

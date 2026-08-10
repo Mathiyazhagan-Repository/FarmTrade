@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
 import api from '../../Services/api';
+import { useNavigate } from 'react-router-dom';
 
 const ListAnimal = () => {
+  const nav=useNavigate();
   const [formData, setFormData] = useState({
     title: "",
     category: "",
@@ -11,6 +13,9 @@ const ListAnimal = () => {
     description: "",
     image: null,
   });
+
+  const [submitting,setSubmitting]=useState(false);
+  const [error,setError]=useState("")
 
   const { title, category, age, price, location, description, image } = formData ;
 
@@ -26,6 +31,8 @@ const ListAnimal = () => {
     console.log(formData);
 
     try {
+        setSubmitting(true)
+        setError("")
         const data= new FormData();
       
         data.append('title',title);
@@ -36,13 +43,15 @@ const ListAnimal = () => {
         data.append('description',description)
         data.append('image',image)
 
-      const res= await api.post(`/animals`, data);
-      console.log(res.data);
-      
+      const res= await api.post(`/animals`, data);      
       alert('Added successfully')
+      nav('/browse')
     } catch (error) {
       console.log(error);
-      console.log(error.response?.data);
+      setError(error.response?.data?.message ||  "Unable to add animal. Please try again."
+      )
+    }finally{
+      setSubmitting(false)
     }
   }
   return (
@@ -101,7 +110,10 @@ const ListAnimal = () => {
           <input required type="file" name="image" id="image" accept='image/*' onChange={handleChange}
             className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600" />
         </div>
-        <button className='w-full bg-green-700 py-3 text-white rounded-lg hover:bg-green-800 transition'>Submit</button>
+        {
+          error && <p className='text-red-600 text-center mb-4'>{error}</p>
+        }
+        <button className='w-full bg-green-700 py-3 text-white rounded-lg hover:bg-green-800 transition'>{submitting ? "Adding Animal..." : "Add Animal"}</button>
       </form>
     </div>
   )

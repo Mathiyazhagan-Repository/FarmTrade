@@ -1,53 +1,183 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom';
 
-const Navbar = ({favorites}) => {
-    const nav = useNavigate();
+const Navbar = ({ favorites }) => {
+  const nav = useNavigate();
 
-    const token = localStorage.getItem("token");
-    const name = localStorage.getItem("name");
+  const token = localStorage.getItem("token");
+  const name = localStorage.getItem("name");
 
   const handleLogout = () => {
 
-      localStorage.removeItem("token");
-      alert("Logged out successfully");
-      nav("/login");
-    };
+    localStorage.removeItem("token");
+    localStorage.removeItem("role");
+    localStorage.removeItem("name");
+    localStorage.removeItem("favorites");
+    alert("Logged out successfully");
+    nav("/login");
+  };
 
-  const [menuOpen,setMenuOpen]=useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   return (
-    <nav className="flex items-center justify-between px-8 py-4 bg-green-700 text-white shadow-md">
-        <h2 className='text-2xl font-bold'>FarmTrad</h2>
-<div className={`${menuOpen?"flex":"hidden"} flex-1 justify-end items-center flex-col absolute top-20 left-0 w-full bg-green-700 p-6 md:flex md:flex-row md:static md:w-auto md:bg-transparent `}>
-          <ul className='flex flex-col gap-4 md:flex md:flex-row'>
-            <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/')}}>Home</li>
-            <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/browse')}}>Browse Livestock</li>
-            <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/list-animal')}}>List Animal</li>
-            <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/favorites')}}>❤️ Favorites ({favorites.length})</li>
-            <li className='cursor-pointer hover:text-yellow-300' onClick={()=>{nav('/dashboard')}}>Dashboard</li>
-        </ul>
-        <div className='flex flex-col gap-3 mt-4 md:mt-0 md:flex-row md:items-center md:ml-6'>
-            {
-              !token && <div>
-                <button onClick={()=>{nav('/login')}} className='px-4 py-2 border rounded-lg hover:bg-white hover:text-green-400 transition'>Login</button>
-                <button onClick={()=>{nav('/register')}} className='px-4 py-2 border rounded-lg hover:bg-white hover:text-green-400 transition'>Register</button>
-              </div>
-            }
-            {
-              token && <div>
-                            <span>👋 Welcome, {name}</span>
-                            <button
-                            onClick={handleLogout}
-                            className="bg-red-600 text-white px-7 ml-5 py-2 rounded-lg hover:bg-red-700">
-                            Logout
-                          </button>
-              </div>
-            }
+    <nav className="bg-green-700 text-white shadow-md">
+      <div className="max-w-7xl mx-auto px-4 py-4">
+
+        <div className="flex items-center justify-between">
+
+          <div
+            onClick={() => nav("/")}
+            className="text-2xl font-bold cursor-pointer"
+          >
+            🌾 FarmTrade
+          </div>
+
+          <div className="hidden md:flex items-center gap-6">
+
+            <button onClick={() => nav("/")}>
+              Home
+            </button>
+
+            <button onClick={() => nav("/browse")}>
+              Browse Livestock
+            </button>
+
+            {token && (
+              <button onClick={() => nav("/dashboard")}>
+                Dashboard
+              </button>
+            )}
+
+            <button onClick={() => nav("/favorites")}>
+              ❤️ Favorites ({favorites?.length || 0})
+            </button>
+
+            {token ? (
+              <>
+                <span>
+                  Welcome, {name || "User"}
+                </span>
+
+                <button
+                  onClick={handleLogout}
+                  className="bg-white text-green-700 px-4 py-2 rounded-lg hover:bg-gray-100"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => nav("/login")}>
+                  Login
+                </button>
+
+                <button
+                  onClick={() => nav("/ragister")}
+                  className="bg-white text-green-700 px-4 py-2 rounded-lg hover:bg-gray-100"
+                >
+                  Register
+                </button>
+              </>
+            )}
+
+          </div>
+
+          <button
+            onClick={() => setMenuOpen(!menuOpen)}
+            className="md:hidden text-2xl"
+          >
+            {menuOpen ? "✕" : "☰"}
+          </button>
+
         </div>
-</div>
-        <button className='md:hidden text-3xl' onClick={()=>{setMenuOpen(!menuOpen)}}>{menuOpen ? "✖" : "☰"}</button>
+
+        {menuOpen && (
+          <div className="md:hidden flex flex-col gap-4 mt-4 border-t border-green-600 pt-4">
+
+            <button
+              onClick={() => {
+                nav("/");
+                setMenuOpen(false);
+              }}
+              className="text-left"
+            >
+              Home
+            </button>
+
+            <button
+              onClick={() => {
+                nav("/browse");
+                setMenuOpen(false);
+              }}
+              className="text-left"
+            >
+              Browse Livestock
+            </button>
+
+            {token && (
+              <button
+                onClick={() => {
+                  nav("/dashboard");
+                  setMenuOpen(false);
+                }}
+                className="text-left"
+              >
+                Dashboard
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                nav("/favorites");
+                setMenuOpen(false);
+              }}
+              className="text-left"
+            >
+              ❤️ Favorites ({favorites?.length || 0})
+            </button>
+
+            {token ? (
+              <>
+                <span>
+                  Welcome, {name || "User"}
+                </span>
+
+                <button
+                  onClick={handleLogout}
+                  className="bg-white text-green-700 px-4 py-2 rounded-lg"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => {
+                    nav("/login");
+                    setMenuOpen(false);
+                  }}
+                  className="text-left"
+                >
+                  Login
+                </button>
+
+                <button
+                  onClick={() => {
+                    nav("/ragister");
+                    setMenuOpen(false);
+                  }}
+                  className="bg-white text-green-700 px-4 py-2 rounded-lg"
+                >
+                  Register
+                </button>
+              </>
+            )}
+
+          </div>
+        )}
+
+      </div>
     </nav>
-  )
+  );
 }
 
-export default Navbar
+export default Navbar;

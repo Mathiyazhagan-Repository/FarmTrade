@@ -13,8 +13,9 @@ const Register = () => {
     confirmPassword: "",
   })
 
-  const{name,email,phone,password,confirmPassword}=formData;
+  const [error, setError] = useState("");
 
+  const{name,email,phone,password,confirmPassword}=formData;
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -29,12 +30,14 @@ const Register = () => {
             return;
           }
     try{
+      setError("")
       await api.post('/api/auth/register',formData)
       alert('Register Successfully')
       nav('/login')
     }catch(error){
       console.log(error);
-      console.log(error.message);  
+      setError(error.response?.data?.message ||"Unable to register. Please try again."
+    ); 
     }
   }
   return (
@@ -66,6 +69,9 @@ const Register = () => {
           <input value={confirmPassword} required
           className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="password" name="confirmPassword" id="confirmPassword" />
         </div>
+        {
+          error && <p className='text-red-600 text-center mb-4'>{error}</p>
+        }
         <div className="">
           <button type='submit'
           className='w-full  border mt-6 p-3 rounded-lg bg-green-700 text-white py-3 shadow-lg hover:bg-green-800 transition'>Register</button>

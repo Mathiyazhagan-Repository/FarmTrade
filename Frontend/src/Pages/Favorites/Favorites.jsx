@@ -19,7 +19,7 @@ const Favorites = ({favorites, setFavorites}) => {
     const fList= animals.filter(data=>(favorites.includes(data._id)))
     
   return (
-    <div>
+    <div className='max-w-2xl mx-auto'>
         <h1 className='text-center text-green-600 text-2xl'>Favorites</h1>
         {
             fList.map((data)=>(

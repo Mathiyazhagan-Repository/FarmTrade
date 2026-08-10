@@ -16,12 +16,11 @@ const EditAnimal = () => {
                   console.log(error);                  
               }
             }
-  useEffect(()=>{
-                if(id){
-                  fetchAnimal();
-                }
-  },[id])
-    
+            useEffect(()=>{
+                          if(id){
+                            fetchAnimal();
+                          }
+            },[id])    
     // console.log(id);
     
     // const animal=animals.find((data)=>(data.id===Number(id)))
@@ -31,6 +30,10 @@ const EditAnimal = () => {
     // }
 
     const [formData, setFormData] = useState(null);
+
+    const [updating, setUpdating] = useState(false);
+    const [error, setError] = useState("");
+
     if (!formData) {
         return <h2 className="text-center mt-10">Loading...</h2>;
       }
@@ -44,12 +47,18 @@ const EditAnimal = () => {
         const handleSubmit=async (e)=>{
           e.preventDefault()
           try{
+                setUpdating(true);
+                setError("");
+                
             await api.put(`/animals/${id}`, formData)
             alert("Animal updated successfully");
             nav('/dashboard')
           }catch (error) {
-              console.log(error.response?.data || error.message);
+              setError(error.response?.data?.message ||  "Unable to update animal.")
               alert("Update failed");
+            }
+            finally{
+              setUpdating(false)
             }
          }
 
@@ -134,7 +143,7 @@ return (
           />
         </div>
         <div className='flex gap-4'>
-            <button type='submit' className='flex-1 bg-green-700 py-3 text-white rounded-lg hover:bg-green-800 transition'>Update Listing</button>        
+            <button type='submit' className='flex-1 bg-green-700 py-3 text-white rounded-lg disabled:opacity-50 hover:bg-green-800'>{updating ? "Updating..." : "Update Animal"}</button>        
             <button type='button' onClick={()=>{nav('/dashboard')}} className='flex-1 bg-red-700 py-3 text-white rounded-lg hover:bg-red-800 transition'>Cancel</button>        
         </div>
        </form>
