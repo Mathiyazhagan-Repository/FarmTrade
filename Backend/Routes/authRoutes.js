@@ -1,5 +1,5 @@
 import express from 'express'
-import { getMe, login, register } from '../Controllers/authController.js';
+import { changePassword, getMe, login, register, updateMe } from '../Controllers/authController.js';
 import { protect } from '../Middlware/authMiddleware.js';
 
 
@@ -10,5 +10,9 @@ router.post('/register',register)
 router.post('/login',login)
 
 router.get('/me',protect,getMe)
+
+router.put('/me',protect,updateMe)
+
+router.put('/change-password', protect, changePassword);
 
 export default router;

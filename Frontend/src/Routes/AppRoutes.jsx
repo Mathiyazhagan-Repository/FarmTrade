@@ -13,6 +13,7 @@ import MainLayout from '../Layouts/MainLayout'
 import Favorites from '../Pages/Favorites/Favorites'
 import EditAnimal from '../Pages/EditAnimal/EditAnimal'
 import ProtectedRoute from '../Components/ProtectedRoute/ProtectedRoute'
+import Profile from '../Pages/Profile/Profile'
 
 const AppRoutes = ({ favorites, setFavorites }) => {
   return (
@@ -46,7 +47,7 @@ const AppRoutes = ({ favorites, setFavorites }) => {
           } />
 
       </Route>
-
+      <Route path='/profile' element={<Profile></Profile>}></Route>
       <Route path='/login' element={<Login />}></Route>
       <Route path='/register' element={<Register />}></Route>
 

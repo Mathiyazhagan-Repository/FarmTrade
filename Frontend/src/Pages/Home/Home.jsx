@@ -3,6 +3,7 @@ import Hero from '../../Components/Hero/Hero'
 import Categories from '../../Components/Categories/Categories'
 import BrowseListings from '../../Components/FeaturedListings/BrowseListings'
 import SearchBar from '../../Components/SearchBar/SearchBar'
+import Profile from '../Profile/Profile'
 
 
 const Home = ({favorites,setFavorites}) => {

@@ -63,6 +63,10 @@ const Navbar = ({ favorites }) => {
                 >
                   Logout
                 </button>
+
+                <button onClick={() => nav('/profile')} className="bg-white text-green-700 px-4 py-2 rounded-lg">
+                  👤 Profile
+                </button>
               </>
             ) : (
               <>
@@ -140,12 +144,14 @@ const Navbar = ({ favorites }) => {
                 <span>
                   Welcome, {name || "User"}
                 </span>
-
                 <button
                   onClick={handleLogout}
                   className="bg-white text-green-700 px-4 py-2 rounded-lg"
                 >
                   Logout
+                </button>
+                <button onClick={() => nav('/profile')} className="bg-white text-green-700 px-4 py-2 rounded-lg">
+                  👤 Profile
                 </button>
               </>
             ) : (

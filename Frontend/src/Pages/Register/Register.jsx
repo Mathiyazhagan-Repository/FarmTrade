@@ -61,12 +61,12 @@ const Register = () => {
         </div>
         <div className="">
           <label htmlFor="password">Password</label>
-          <input value={password} required
+          <input value={password} required minLength={6}
           className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="password" name="password" id="password" />
         </div>
         <div className="">
           <label htmlFor="confirmPassword">ConfirmPassword</label>
-          <input value={confirmPassword} required
+          <input value={confirmPassword} required minLength={6}
           className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="password" name="confirmPassword" id="confirmPassword" />
         </div>
         {

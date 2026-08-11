@@ -92,7 +92,6 @@ export const updateAnimal = async (req, res) => {
                 runValidators: true
             }
         )
-
         if (!animals) {
             return res.status(404).json({
                 success: false,
