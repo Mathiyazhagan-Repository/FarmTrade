@@ -10,8 +10,6 @@ const Browse = ({ favorites, setFavorites }) => {
 
   const [loading, setLoading]= useState(true);
   const [error,setError] =useState("");
-
-  console.log(category);
   
   useEffect(() => {
     fetchAnimals();

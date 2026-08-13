@@ -47,7 +47,11 @@ const AppRoutes = ({ favorites, setFavorites }) => {
           } />
 
       </Route>
-      <Route path='/profile' element={<Profile></Profile>}></Route>
+      <Route path='/profile' element={
+        <ProtectedRoute>
+          <Profile/>
+        </ProtectedRoute>}>
+      </Route>
       <Route path='/login' element={<Login />}></Route>
       <Route path='/register' element={<Register />}></Route>
 

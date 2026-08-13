@@ -33,50 +33,46 @@ const Navbar = ({ favorites }) => {
 
           <div className="hidden md:flex items-center gap-6">
 
-            <button onClick={() => nav("/")}>
+            <button className='cursor-pointer' onClick={() => nav("/")}>
               Home
             </button>
 
-            <button onClick={() => nav("/browse")}>
+            <button className='cursor-pointer' onClick={() => nav("/browse")}>
               Browse Livestock
             </button>
 
             {token && (
-              <button onClick={() => nav("/dashboard")}>
+              <button className='cursor-pointer' onClick={() => nav("/dashboard")}>
                 Dashboard
               </button>
             )}
 
-            <button onClick={() => nav("/favorites")}>
+            <button className='cursor-pointer' onClick={() => nav("/favorites")}>
               ❤️ Favorites ({favorites?.length || 0})
             </button>
 
             {token ? (
               <>
-                <span>
-                  Welcome, {name || "User"}
-                </span>
+                <h2 className='cursor-pointer' onClick={() => nav('/profile')}>
+                 👤{name || "User"}
+                </h2>
 
                 <button
                   onClick={handleLogout}
-                  className="bg-white text-green-700 px-4 py-2 rounded-lg hover:bg-gray-100"
+                  className=" cursor-pointer bg-white text-green-700 px-4 py-2 rounded-lg hover:bg-gray-100"
                 >
                   Logout
-                </button>
-
-                <button onClick={() => nav('/profile')} className="bg-white text-green-700 px-4 py-2 rounded-lg">
-                  👤 Profile
                 </button>
               </>
             ) : (
               <>
-                <button onClick={() => nav("/login")}>
+                <button className='cursor-pointer' onClick={() => nav("/login")}>
                   Login
                 </button>
 
                 <button
                   onClick={() => nav("/ragister")}
-                  className="bg-white text-green-700 px-4 py-2 rounded-lg hover:bg-gray-100"
+                  className=" cursor-pointer bg-white text-green-700 px-4 py-2 rounded-lg hover:bg-gray-100"
                 >
                   Register
                 </button>
@@ -87,7 +83,7 @@ const Navbar = ({ favorites }) => {
 
           <button
             onClick={() => setMenuOpen(!menuOpen)}
-            className="md:hidden text-2xl"
+            className="cursor-pointer md:hidden text-2xl"
           >
             {menuOpen ? "✕" : "☰"}
           </button>
@@ -95,9 +91,9 @@ const Navbar = ({ favorites }) => {
         </div>
 
         {menuOpen && (
-          <div className="md:hidden flex flex-col gap-4 mt-4 border-t border-green-600 pt-4">
+          <div className="cursor-pointer md:hidden flex flex-col gap-4 mt-4 border-t border-green-600 pt-4">
 
-            <button
+            <button className='cursor-pointer'
               onClick={() => {
                 nav("/");
                 setMenuOpen(false);
@@ -107,12 +103,12 @@ const Navbar = ({ favorites }) => {
               Home
             </button>
 
-            <button
+            <button 
               onClick={() => {
                 nav("/browse");
                 setMenuOpen(false);
               }}
-              className="text-left"
+              className="text-left cursor-pointer"
             >
               Browse Livestock
             </button>
@@ -123,7 +119,7 @@ const Navbar = ({ favorites }) => {
                   nav("/dashboard");
                   setMenuOpen(false);
                 }}
-                className="text-left"
+                className="text-left cursor-pointer"
               >
                 Dashboard
               </button>
@@ -134,24 +130,21 @@ const Navbar = ({ favorites }) => {
                 nav("/favorites");
                 setMenuOpen(false);
               }}
-              className="text-left"
+              className="text-left cursor-pointer"
             >
               ❤️ Favorites ({favorites?.length || 0})
             </button>
 
             {token ? (
               <>
-                <span>
-                  Welcome, {name || "User"}
-                </span>
+                <h2 className='cursor-pointer' onClick={() => nav('/profile')}>
+                 👤 {name || "User"}
+                </h2>
                 <button
                   onClick={handleLogout}
                   className="bg-white text-green-700 px-4 py-2 rounded-lg"
                 >
                   Logout
-                </button>
-                <button onClick={() => nav('/profile')} className="bg-white text-green-700 px-4 py-2 rounded-lg">
-                  👤 Profile
                 </button>
               </>
             ) : (
@@ -161,7 +154,7 @@ const Navbar = ({ favorites }) => {
                     nav("/login");
                     setMenuOpen(false);
                   }}
-                  className="text-left"
+                  className="text-left cursor-pointer"
                 >
                   Login
                 </button>
@@ -171,7 +164,7 @@ const Navbar = ({ favorites }) => {
                     nav("/ragister");
                     setMenuOpen(false);
                   }}
-                  className="bg-white text-green-700 px-4 py-2 rounded-lg"
+                  className=" cursor-pointerbg-white text-green-700 px-4 py-2 rounded-lg"
                 >
                   Register
                 </button>

@@ -1,11 +1,8 @@
 import React from 'react'
-// import animals from '../../Data/animals'
-import ListingCard from '../ListingCard/ListingCard'
+ import ListingCard from '../ListingCard/ListingCard'
 import { useState, useEffect } from 'react'
 import api from '../../Services/api'
 const BrowseListings = ({ selectedCategory, searchTerm, favorites, setFavorites }) => {
-
-  // Api data fetching
 
   const [animals, setAnimals] = useState([])
 

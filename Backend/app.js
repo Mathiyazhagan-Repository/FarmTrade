@@ -13,8 +13,7 @@ app.use(express.json());
 
 
 app.use((req,res,next)=>{
-    console.log('Middleware Executed');
-    next();
+     next();
 })
 
 app.get('/',(req,res)=>{

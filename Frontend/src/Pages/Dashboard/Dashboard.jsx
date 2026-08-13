@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-// import animalsData from '../../Data/animals'
 import { useNavigate, useParams } from 'react-router-dom'
 import api from '../../Services/api'
 

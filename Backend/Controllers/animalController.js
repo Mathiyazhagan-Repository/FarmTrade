@@ -194,9 +194,6 @@ export const filterAnimals = async (req, res) => {
             }
         }
 
-        console.log("Query:", req.query);
-        console.log("Filter:", filter);
-
         const animals = await Animal.find(filter);
 
         res.status(200).json({

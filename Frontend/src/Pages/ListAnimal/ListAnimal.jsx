@@ -27,9 +27,7 @@ const ListAnimal = () => {
   } 
 
   const handleSubmit = async (e) => {
-    e.preventDefault()
-    console.log(formData);
-
+    e.preventDefault();
     try {
         setSubmitting(true)
         setError("")
@@ -70,6 +68,7 @@ const ListAnimal = () => {
             <option value="Cow">Cow</option>
             <option value="Goat">Goat</option>
             <option value="Hen">Hen</option>
+            <option value="Pig">Pig</option>
           </select>
           {/* <label className=' block font-semibold mb-2' htmlFor="category">Category</label>
           <input type="text" value={category} name="category" id="category" onChange={handleChange}

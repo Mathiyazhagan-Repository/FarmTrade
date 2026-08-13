@@ -12,7 +12,7 @@ const Hero = () => {
         Buy and sell healthy cows, goats, hens and pigs with trusted farmers across India.
       </p>
 
-      <button onClick={()=>{nav('browse')}} className='mt-8 bg-green-700 text-white px-8 py-3 rounded-lg hover:bg-green-800 transition'>Start Trading</button>
+      <button onClick={()=>{nav('browse')}} className=' cursor-pointer mt-8 bg-green-700 text-white px-8 py-3 rounded-lg hover:bg-green-800 transition'>Start Trading</button>
     </section>
   );
 };

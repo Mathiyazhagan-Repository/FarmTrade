@@ -1,23 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-// import animals from '../../Data/animals'
-// import ListingCard from '../../Components/ListingCard/ListingCard'
 import api from '../../Services/api'
 
 const AnimalDetails = () => {
   const { id } = useParams()
   const nav = useNavigate()
 
-
-  // const animal = animals.find((data) => (data.id === Number(id)))
-  
-  //   const relatedAnimals = animals.filter((rela) => (animal.category === rela.category && animal.id !== rela.id))
-  // if (!relatedAnimals) {
-  //   return <h3> No related animals found.</h3>
-  // }
-
   const [animal,setAnimal]=useState(null);
-  // const [relatedAnimals,setRelatedAnimals]=useState([]);
   const [error, setError] = useState("");
 
   useEffect(()=>{
@@ -33,33 +22,33 @@ const AnimalDetails = () => {
       setError("Animal not found")
     }
   }
-      if (!animal) {
-        return <h2 className="text-center mt-10">Loading...</h2>;
-    }
-
       if(error){
         return (
           <div className='text-center mt-10'>
             <h2 className='text-2xl font-bold text-red-600'>{error}</h2>
 
-            <button onClick={()=>('/browse')}
-              className='mt-4 bg-green-700 text-white px-6 py-2 rounded-lg'
+            <button onClick={()=>(nav('/browse'))}
+              className=' cursor-pointer mt-4 bg-green-700 text-white px-6 py-2 rounded-lg'
               >
               Back to Browse
             </button> 
           </div>
         )
       }
+    
+      if (!animal) {
+        return <h2 className="text-center mt-10">Loading...</h2>;
+    }
 
 return (
   <div className="max-w-5xl mx-auto px-4 py-8">
 
-    <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+    <div className="bg-white rounded-xl overflow-hidden shadow-md border border-gray-200">
 
       <img
         src={`http://localhost:5000${animal.image}`}
         alt={animal.title}
-        className="w-full h-80 object-cover"
+        className="w-full h-86 object-cover"
       />
 
       <div className="p-6">

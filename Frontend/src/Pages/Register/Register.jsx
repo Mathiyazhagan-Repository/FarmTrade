@@ -2,6 +2,7 @@ import React from 'react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
+import {Eye, EyeOff} from 'lucide-react'
 
 const Register = () => {
   const nav=useNavigate()
@@ -13,6 +14,10 @@ const Register = () => {
     confirmPassword: "",
   })
 
+  const [showPassword,setShowPassword]=useState(false)
+  const [showConsfirmPassword,setShowConfirmPassword]=useState(false)
+
+
   const [error, setError] = useState("");
 
   const{name,email,phone,password,confirmPassword}=formData;
@@ -23,7 +28,6 @@ const Register = () => {
   }
   const handleSubmit = async(e) => {
     e.preventDefault();
-    console.log(formData);
         if(password!==confirmPassword)
           {
             alert('Passwords do not match')
@@ -59,15 +63,23 @@ const Register = () => {
           <input value={phone} required
           className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="number" name="phone" id="phone" />
         </div>
-        <div className="">
+        <div className="relative">
           <label htmlFor="password">Password</label>
-          <input value={password} required minLength={6}
-          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="password" name="password" id="password" />
+          <input type={showPassword ? "text" : 'password'}
+          value={password}
+          required minLength={6}
+          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} name="password" id="password" />
+          <button onClick={()=>{setShowPassword(!showPassword)}}
+            className='absolute right-5 top-9'>{showPassword ? <Eye size={20}/>: <EyeOff size={20}/>}</button>
         </div>
-        <div className="">
+        <div className="relative">
           <label htmlFor="confirmPassword">ConfirmPassword</label>
-          <input value={confirmPassword} required minLength={6}
-          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="password" name="confirmPassword" id="confirmPassword" />
+          <input type={showConsfirmPassword ? "text" : 'password'}
+          value={confirmPassword}
+          required minLength={6}
+          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} name="confirmPassword" id="confirmPassword" />
+          <button onClick={()=>{setShowConfirmPassword(!showConsfirmPassword)}}
+            className='absolute right-5 top-9'>{showConsfirmPassword ? <Eye size={20}/>: <EyeOff size={20}/>}</button>
         </div>
         {
           error && <p className='text-red-600 text-center mb-4'>{error}</p>

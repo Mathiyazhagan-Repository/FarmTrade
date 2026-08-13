@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-// import animals from '../../Data/animals'
 import { useNavigate, useParams } from 'react-router-dom'
 import api from '../../Services/api';
  
@@ -21,13 +20,6 @@ const EditAnimal = () => {
                             fetchAnimal();
                           }
             },[id])    
-    // console.log(id);
-    
-    // const animal=animals.find((data)=>(data.id===Number(id)))
-
-    // if(!animal){
-    //     return <h2>Animal not Found</h2>
-    // }
 
     const [formData, setFormData] = useState(null);
 
@@ -139,7 +131,7 @@ return (
           <img
             src={`http://localhost:5000${image}`}
             alt={title}
-            className="w-full h-48 object-cover rounded-lg"
+            className="w-full h-48 object-cover onject-center rounded-lg"
           />
         </div>
         <div className='flex gap-4'>

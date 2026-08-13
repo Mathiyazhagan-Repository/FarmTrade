@@ -2,6 +2,8 @@ import React from 'react'
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../Services/api';
+import {Eye, EyeOff} from 'lucide-react'
+
 
 const Login = () => {
   
@@ -11,6 +13,7 @@ const Login = () => {
                                           email: "",
                                           password: "",
                                         });
+  const [showPassword,setShowPassword]=useState(false)
   const [error,setError]=useState("")
 const{email,password}=formData
 
@@ -25,8 +28,6 @@ const handleSubmit =async (e) => {
 try{
     setError("")
     const res= await api.post('/api/auth/login',formData)
-
-    console.log(res.data);
     
     localStorage.setItem("token",res.data.token)
     localStorage.setItem("role",res.data.role)
@@ -47,10 +48,12 @@ try{
           <input type="email"
           className='border w-full mb-5 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' value={email} name="email" id="email" onChange={handleChange}/>
         </div>
-        <div className="">
+        <div className="relative">
           <label htmlFor="password">Password</label>
-          <input type="password"
+          <input type={showPassword ? "text" : 'password'}
           className='border w-full mb-5 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' value={password} name="password" id="password" onChange={handleChange}/>
+          <button onClick={()=>{setShowPassword(!showPassword)}}
+            className='absolute right-5 top-9'>{showPassword ? <Eye size={20}/>: <EyeOff size={20}/>}</button>
         </div>
         {
           error && <p className='text-red-600 text-center mb-4'>{error}</p>
