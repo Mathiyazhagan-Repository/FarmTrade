@@ -33,7 +33,6 @@ export const register = async (req, res) => {
             success: false,
             message: error.message
         });
-
     }
 }
 

@@ -90,16 +90,6 @@ return (
           <input type="text" value={location} name="location" id="location" onChange={handleChange}
           className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
         </div>
-        {/* <div>
-          <label className=' block font-semibold mb-2' htmlFor="seller">Seller</label>
-          <input type="text" value={seller.name} readOnly name="sellerName" id="seller" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
-        </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="phone">Phone</label>
-          <input type="number" value={seller.number} readOnly name="sellerPhone" id="phone" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
-        </div> */}
         <div className="mb-5">
           <label className="block font-semibold mb-2">
             Age
@@ -118,20 +108,15 @@ return (
           <textarea name="description" value={description} id="description" onChange={handleChange}
           className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"></textarea> 
         </div>
-        {/* <div>
-          <label className=' block font-semibold mb-2' htmlFor="image">Current Image</label>
-          <input type="text" name="image" value={image} id="image" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
-        </div> */}
         <div className="mb-5">
           <p className="font-semibold mb-2">
             Current Image
           </p>
 
           <img
-            src={`http://localhost:5000${image}`}
+            src={`${import.meta.env.VITE_API_URL}${image}`}
             alt={title}
-            className="w-full h-48 object-cover onject-center rounded-lg"
+            className="w-full h-43 object-cover rounded-lg"
           />
         </div>
         <div className='flex gap-4'>

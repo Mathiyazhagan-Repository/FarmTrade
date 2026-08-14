@@ -69,7 +69,7 @@ const Dashboard = ({ favorites }) => {
             myAnimals.length === 0 ? <p className='text-center text-gray-500'>No listings found</p> :
               myAnimals.map((data) => (
                 <div key={data._id} className='border bg-white rounded-lg p-5 hover:shadow-lg transition'>
-                  <img src={`http://localhost:5000${data.image}`} alt={data.title} className="w-full h-43 object-cover rounded-lg"/>
+                  <img src={`${import.meta.env.VITE_API_URL}${data.image}`} alt={data.title} className="w-full h-43 object-cover rounded-lg"/>
                   <h3 className='text-xl font bold mt-3'> {data.title}</h3>
                   <p className='mt-3 text-gray-600'>Category: {data.category}</p>
                   <p className='text-gray-600'>Location: {data.location}</p>

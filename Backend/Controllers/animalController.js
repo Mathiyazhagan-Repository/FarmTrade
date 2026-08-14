@@ -59,14 +59,6 @@ export const createAnimal = async (req, res) => {
             ...req.body, 
             image: `/uploads/${req.file.filename}`
          }
-        // req.file
-
-        // {
-        //   fieldname: "image",
-        //   originalname: "cow.jpg",
-        //   filename: "1723456789-cow.jpg",
-        //   path: "uploads/1723456789-cow.jpg"
-        // }
         const animal = await Animal.create(animalData);
 
         res.status(201).json({

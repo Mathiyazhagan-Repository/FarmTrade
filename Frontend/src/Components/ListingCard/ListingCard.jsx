@@ -20,9 +20,9 @@ const ListingCard = ({ animal, favorites, setFavorites }) => {
 
   <div className="relative w-full bg-gray-100">
     <img
-      src={`http://localhost:5000${animal.image}`}
+      src={`${import.meta.env.VITE_API_URL}${animal.image}`}
       alt={animal.title}
-      className="w-full h-47   object-cover object-center"
+      className="w-full h-43 object-cover rounded-lg"
     />
 
     <button onClick={toggleFavorite} className="absolute top-3 right-3 bg-white rounded-full p-2 shadow">

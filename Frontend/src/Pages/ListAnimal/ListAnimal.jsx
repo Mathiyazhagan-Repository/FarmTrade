@@ -70,9 +70,6 @@ const ListAnimal = () => {
             <option value="Hen">Hen</option>
             <option value="Pig">Pig</option>
           </select>
-          {/* <label className=' block font-semibold mb-2' htmlFor="category">Category</label>
-          <input type="text" value={category} name="category" id="category" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/>  */}
         </div>
         <div>
           <label className=' block font-semibold mb-2' htmlFor="age">Age</label>
@@ -89,16 +86,6 @@ const ListAnimal = () => {
           <input required type="text" value={location} name="location" id="location" onChange={handleChange}
             className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600" />
         </div>
-        {/* <div>
-          <label className=' block font-semibold mb-2' htmlFor="seller">Seller</label>
-          <input type="text" value={ sellerName} name="sellerName" id="seller" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
-        </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="phone">Phone</label>
-          <input type="number" value={ sellerPhone} name="sellerPhone" id="phone" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
-        </div> */}
         <div>
           <label className=' block font-semibold mb-2' htmlFor="description">Description</label>
           <textarea required name="description" value={description} id="description" onChange={handleChange}

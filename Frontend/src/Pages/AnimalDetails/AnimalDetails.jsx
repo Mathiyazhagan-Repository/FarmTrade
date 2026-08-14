@@ -46,7 +46,7 @@ return (
     <div className="bg-white rounded-xl overflow-hidden shadow-md border border-gray-200">
 
       <img
-        src={`http://localhost:5000${animal.image}`}
+        src={`${import.meta.env.VITE_API_URL}${animal.image}`}
         alt={animal.title}
         className="w-full h-86 object-cover"
       />
@@ -116,25 +116,3 @@ return (
 );
 }
 export default AnimalDetails
-
-      {/* <p className='mt-3'><span className='font-semibold'>Seller:</span>
-        {" "}
-        {animal.seller.name}
-      </p>
-      <p className='mt-3'><span className='font-semibold'>Number:</span>
-        {" "}
-        {animal.seller.number}
-      </p> */}
-      {/* <a href={`tel:${animal.seller.number}`} className='block text-center w-full mt-6 bg-green-700 text-white py-3 rounded-lg hover:bg-green-800 transition'>
-        Contact Seller
-      </a> */}
-
-            {/* <h3 className='text-2xl font-bold mt-10 mb-4'>Ralated Animals</h3>
-
-      <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'>
-        {relatedAnimals.length === 0 ? <h3 className='text-gray-700'>animal not found </h3>
-          : relatedAnimals.map((data) => (
-            <ListingCard key={data.id} animal={data} ></ListingCard>
-          ))
-        }
-      </div> */}

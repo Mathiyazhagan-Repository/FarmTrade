@@ -5,12 +5,9 @@ import cors from 'cors'
 import path from 'path'
 const app = express();
 
-//
 app.use(cors())
 
-//Build-in Middleware
 app.use(express.json());
-
 
 app.use((req,res,next)=>{
      next();
