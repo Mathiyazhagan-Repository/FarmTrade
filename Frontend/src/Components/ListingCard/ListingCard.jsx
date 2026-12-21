@@ -1,60 +1,55 @@
-import React from 'react'
-import { useNavigate } from 'react-router-dom';
+import { Heart, MapPin } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import formatCurrency from '../../Utils/formatCurrency'
 
-const ListingCard = ({ animal, favorites, setFavorites }) => {
-  
-  const navigate=useNavigate()
+const ListingCard = ({ animal, favorites = [], setFavorites }) => {
+  const isFavorite = favorites.includes(animal._id)
+  const imageUrl = `${import.meta.env.VITE_API_URL}${animal.image || ''}`
 
-   const isFaverite=favorites?.includes(animal._id)
-   
-  const toggleFavorite=()=>{
-        
-      if(isFaverite){
-             setFavorites(favorites.filter((id)=> id !== animal._id))
-         }else{
-          setFavorites([...favorites,animal._id])
-         }
+  const toggleFavorite = () => {
+    setFavorites((currentFavorites) => (
+      currentFavorites.includes(animal._id)
+        ? currentFavorites.filter((id) => id !== animal._id)
+        : [...currentFavorites, animal._id]
+    ))
   }
+
   return (
-   <div className="bg-white rounded-xl overflow-hidden shadow-md border border-gray-200">
+    <article className="listing-card">
+      <div className="listing-image-wrap">
+        <img
+          src={imageUrl}
+          alt={animal.title}
+          className="listing-image"
+          loading="lazy"
+        />
+        <span className="listing-category">{animal.category}</span>
+        <button
+          type="button"
+          className={`favorite-toggle${isFavorite ? ' is-favorite' : ''}`}
+          onClick={toggleFavorite}
+          aria-label={isFavorite ? `Remove ${animal.title} from favorites` : `Add ${animal.title} to favorites`}
+          aria-pressed={isFavorite}
+        >
+          <Heart size={19} aria-hidden="true" />
+        </button>
+      </div>
 
-  <div className="relative w-full bg-gray-100">
-    <img
-      src={`${import.meta.env.VITE_API_URL}${animal.image}`}
-      alt={animal.title}
-      className="w-full h-43 object-cover rounded-lg"
-    />
+      <div className="listing-card-content">
+        <div className="listing-card-title-row">
+          <h3>{animal.title}</h3>
+          <p className="listing-price">{formatCurrency(animal.price)}</p>
+        </div>
+        <p className="listing-location"><MapPin size={15} aria-hidden="true" />{animal.location}</p>
+        <div className="listing-card-footer">
+          <span>{animal.age ? `Age ${animal.age}` : 'Details available'}</span>
+          <Link to={`/details/${animal._id}`} className="listing-details-link">
+            View details
+          </Link>
+        </div>
+      </div>
+    </article>
+  )
+}
 
-    <button onClick={toggleFavorite} className="absolute top-3 right-3 bg-white rounded-full p-2 shadow">
-      {isFaverite ? "❤️" : "🤍"}
-    </button>
-  </div>
-
-  <div className="p-4">
-    <h2 className="text-xl font-bold">{animal.title}</h2>
-
-    <p className="text-gray-600">
-      Category: {animal.category}
-    </p>
-
-    <p className="text-green-700 font-bold">
-      Price: ₹{animal.price}
-    </p>
-
-    <p className="text-gray-600">
-      Location: {animal.location}
-    </p>
-
-    <button
-      onClick={() => navigate(`/details/${animal._id}`)}
-      className="mt-4 w-full bg-green-700 text-white py-2 rounded-lg hover:bg-green-800 transition"
-    >
-      View Details
-    </button>
-  </div>
-
-</div>
-);
-};
-
-export default ListingCard;
+export default ListingCard

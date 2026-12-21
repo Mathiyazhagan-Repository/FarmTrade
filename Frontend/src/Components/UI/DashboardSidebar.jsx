@@ -1,0 +1,84 @@
+import {
+  BadgeDollarSign,
+  Heart,
+  LayoutDashboard,
+  MessageCircle,
+  Package,
+  Settings,
+  ShoppingBag,
+  Store,
+  UserRound,
+  Users,
+} from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
+
+const buyerItems = [
+  { label: 'Dashboard', to: '/dashboard', Icon: LayoutDashboard },
+  { label: 'Favorites', to: '/favorites', Icon: Heart },
+  { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
+  { label: 'Profile', to: '/profile', Icon: UserRound },
+  { label: 'Cart', Icon: ShoppingBag, soon: true },
+  { label: 'My orders', Icon: Package, soon: true },
+  { label: 'Messages', Icon: MessageCircle, soon: true },
+]
+
+const sellerItems = [
+  { label: 'Seller dashboard', to: '/dashboard', Icon: LayoutDashboard },
+  { label: 'Profile', to: '/profile', Icon: UserRound },
+  { label: 'My listings', Icon: Store, soon: true },
+  { label: 'Add livestock', Icon: Package, soon: true },
+  { label: 'Orders', Icon: ShoppingBag, soon: true },
+  { label: 'Earnings', Icon: BadgeDollarSign, soon: true },
+  { label: 'Store settings', Icon: Settings, soon: true },
+]
+
+const adminItems = [
+  { label: 'Admin dashboard', to: '/dashboard', Icon: LayoutDashboard },
+  { label: 'Listings', to: '/dashboard#dashboard-listings-heading', Icon: Package, anchor: true },
+  { label: 'Seller applications', to: '/seller-applications', Icon: Store },
+  { label: 'Profile', to: '/profile', Icon: UserRound },
+  { label: 'Users', Icon: Users, soon: true },
+  { label: 'Sellers', Icon: Store, soon: true },
+  { label: 'Orders', Icon: ShoppingBag, soon: true },
+  { label: 'Categories', Icon: Package, soon: true },
+  { label: 'Reports', Icon: BadgeDollarSign, soon: true },
+  { label: 'Settings', Icon: Settings, soon: true },
+]
+
+const DashboardSidebar = ({ role = 'user' }) => {
+  const items = role === 'admin' ? adminItems : role === 'seller' ? sellerItems : buyerItems
+
+  return (
+    <aside className="dashboard-sidebar" aria-label="Workspace navigation">
+      <p className="dashboard-sidebar-label">{role === 'admin' ? 'Administration' : role === 'seller' ? 'Seller tools' : 'Your account'}</p>
+      <nav>
+        {items.map(({ label, to, Icon, soon, anchor }) => (
+          soon ? (
+            <span className="dashboard-nav-link is-disabled" key={label} aria-disabled="true" title="This area is not available yet">
+              <Icon size={18} aria-hidden="true" />
+              <span>{label}</span>
+              <small>Soon</small>
+            </span>
+          ) : anchor ? (
+            <Link to={to} className="dashboard-nav-link" key={label}>
+              <Icon size={18} aria-hidden="true" />
+              <span>{label}</span>
+            </Link>
+          ) : (
+            <NavLink
+              to={to}
+              key={label}
+              end={to === '/dashboard'}
+              className={({ isActive }) => `dashboard-nav-link${isActive ? ' is-active' : ''}`}
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span>{label}</span>
+            </NavLink>
+          )
+        ))}
+      </nav>
+    </aside>
+  )
+}
+
+export default DashboardSidebar

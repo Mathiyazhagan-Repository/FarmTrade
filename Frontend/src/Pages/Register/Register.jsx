@@ -1,99 +1,183 @@
-import React from 'react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Check, Circle, Eye, EyeOff } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
-import {Eye, EyeOff} from 'lucide-react'
+import Button from '../../Components/UI/Button'
+import FormField from '../../Components/UI/FormField'
+import { isStrongPassword, normalizePhone, passwordRequirements } from '../../Utils/authValidation'
 
 const Register = () => {
-  const nav=useNavigate()
+  const navigate = useNavigate()
   const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    password: "",
-    confirmPassword: "",
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
   })
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
 
-  const [showPassword,setShowPassword]=useState(false)
-  const [showConsfirmPassword,setShowConfirmPassword]=useState(false)
-
-
-  const [error, setError] = useState("");
-
-  const{name,email,phone,password,confirmPassword}=formData;
-
-  const handleChange = (e) => {
-    const { name, value } = e.target
-    setFormData({ ...formData, [name]: value })
+  const handleChange = (event) => {
+    const { name, value } = event.target
+    setFormData((currentData) => ({ ...currentData, [name]: value }))
+    if (error) setError('')
   }
-  const handleSubmit = async(e) => {
-    e.preventDefault();
-        if(password!==confirmPassword)
-          {
-            alert('Passwords do not match')
-            return;
-          }
-    try{
-      setError("")
-      await api.post('/api/auth/register',formData)
-      alert('Register Successfully')
-      nav('/login')
-    }catch(error){
-      console.log(error);
-      setError(error.response?.data?.message ||"Unable to register. Please try again."
-    ); 
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    const phone = normalizePhone(formData.phone)
+
+    if (!phone) {
+      setError('Enter a valid Indian mobile number.')
+      return
+    }
+    if (!isStrongPassword(formData.password)) {
+      setError('Use at least 8 characters, including one letter and one number.')
+      return
+    }
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
+
+    try {
+      setSubmitting(true)
+      setError('')
+      await api.post('/api/auth/register', {
+        name: formData.name.trim(),
+        email: formData.email.trim().toLowerCase(),
+        phone,
+        password: formData.password,
+      })
+      navigate('/login', {
+        replace: true,
+        state: { message: 'Your buyer account is ready. Sign in to continue.' },
+      })
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to create your account. Please try again.')
+    } finally {
+      setSubmitting(false)
     }
   }
-  return (
-    <div className='max-w-2xl mx-auto bg-white shadow-lg rounded-lg p-8 mt-10'>
-      <h1 className='font-bold text-3xl text-center mb-8'>🌾 Register</h1>
-      <form action="" onSubmit={handleSubmit}>
-        <div className="">
-          <label htmlFor="name">Name</label>
-          <input value={name} required
-          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="text" name="name" id="name" />
-        </div>
-        <div className="">
-          <label htmlFor="email">Email</label>
-          <input value={email} required
-          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="email" name="email" id="email" />
-        </div>
-        <div className="">
-          <label htmlFor="phone">Phone</label>
-          <input value={phone} required
-          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} type="number" name="phone" id="phone" />
-        </div>
-        <div className="relative">
-          <label htmlFor="password">Password</label>
-          <input type={showPassword ? "text" : 'password'}
-          value={password}
-          required minLength={6}
-          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} name="password" id="password" />
-          <button onClick={()=>{setShowPassword(!showPassword)}}
-            className='absolute right-5 top-9'>{showPassword ? <Eye size={20}/>: <EyeOff size={20}/>}</button>
-        </div>
-        <div className="relative">
-          <label htmlFor="confirmPassword">ConfirmPassword</label>
-          <input type={showConsfirmPassword ? "text" : 'password'}
-          value={confirmPassword}
-          required minLength={6}
-          className='border mb-5 w-full rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600' onChange={handleChange} name="confirmPassword" id="confirmPassword" />
-          <button onClick={()=>{setShowConfirmPassword(!showConsfirmPassword)}}
-            className='absolute right-5 top-9'>{showConsfirmPassword ? <Eye size={20}/>: <EyeOff size={20}/>}</button>
-        </div>
-        {
-          error && <p className='text-red-600 text-center mb-4'>{error}</p>
-        }
-        <div className="">
-          <button type='submit'
-          className='w-full  border mt-6 p-3 rounded-lg bg-green-700 text-white py-3 shadow-lg hover:bg-green-800 transition'>Register</button>
-        </div>
-        <div className="">
-          <button type='button' onClick={()=>{nav('/login')}}
-          className='w-full mt-4'>"Already have an account? Login"</button>
-        </div>
-      </form>
 
+  return (
+    <div className="auth-shell">
+      <section className="auth-card" aria-labelledby="register-heading">
+        <h1 id="register-heading">Join FarmTrade</h1>
+        <p className="auth-intro">Create an account to save and manage livestock listings.</p>
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <FormField id="name" label="Full name">
+            <input
+              className="form-control"
+              type="text"
+              name="name"
+              id="name"
+              autoComplete="name"
+              maxLength={80}
+              value={formData.name}
+              onChange={handleChange}
+              required
+            />
+          </FormField>
+          <FormField id="email" label="Email address">
+            <input
+              className="form-control"
+              type="email"
+              name="email"
+              id="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={254}
+              value={formData.email}
+              onChange={handleChange}
+              required
+            />
+          </FormField>
+          <FormField id="phone" label="Phone number" hint="Use an Indian mobile number, with or without +91.">
+            <input
+              className="form-control"
+              type="tel"
+              name="phone"
+              id="phone"
+              autoComplete="tel"
+              inputMode="tel"
+              value={formData.phone}
+              onChange={handleChange}
+              required
+            />
+          </FormField>
+          <FormField id="accountType" label="Account type" hint="You can apply to sell after creating your account.">
+            <input className="form-control" id="accountType" type="text" value="Buyer" readOnly />
+          </FormField>
+          <FormField id="password" label="Password">
+            <div className="password-field">
+              <input
+                className="form-control"
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                id="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={72}
+                value={formData.password}
+                onChange={handleChange}
+                required
+              />
+              <button
+                type="button"
+                className="icon-button password-toggle"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+              </button>
+            </div>
+            <ul className="password-requirements" aria-label="Password requirements">
+              {passwordRequirements(formData.password).map(({ label, met }) => (
+                <li className={met ? 'is-met' : ''} key={label}>
+                  {met ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </FormField>
+          <FormField id="confirmPassword" label="Confirm password">
+            <div className="password-field">
+              <input
+                className="form-control"
+                type={showConfirmPassword ? 'text' : 'password'}
+                name="confirmPassword"
+                id="confirmPassword"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={72}
+                value={formData.confirmPassword}
+                onChange={handleChange}
+                required
+              />
+              <button
+                type="button"
+                className="icon-button password-toggle"
+                onClick={() => setShowConfirmPassword((visible) => !visible)}
+                aria-label={showConfirmPassword ? 'Hide password confirmation' : 'Show password confirmation'}
+                aria-pressed={showConfirmPassword}
+              >
+                {showConfirmPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+              </button>
+            </div>
+          </FormField>
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          <Button type="submit" className="auth-submit" disabled={submitting}>
+            {submitting ? 'Creating account…' : 'Create account'}
+          </Button>
+        </form>
+        <p className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></p>
+      </section>
     </div>
   )
 }

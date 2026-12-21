@@ -1,20 +1,47 @@
-import React from 'react'
-import { useNavigate } from 'react-router-dom';
+import { ArrowRight, MapPin, Sprout, Wheat } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import SearchBar from '../SearchBar/SearchBar'
 
-const Hero = () => {
+const Hero = ({ searchTerm, setSearchTerm }) => (
+  <section className="home-hero">
+    <div className="hero-inner">
+      <div className="hero-copy">
+        <p className="hero-kicker"><Wheat size={17} aria-hidden="true" /> Livestock marketplace</p>
+        <h1>Good livestock.<br /><span>Better connections.</span></h1>
+        <p className="hero-description">
+          Find cows, goats, hens and pigs from farmers across India. Search listings and compare what matters to you.
+        </p>
+        <div className="hero-actions">
+          <Link to="/browse" className="button button-primary">
+            Browse livestock <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+          <a href="#about" className="hero-secondary-link">How FarmTrade works</a>
+        </div>
+        <div className="hero-search">
+          <SearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
+        </div>
+      </div>
 
-  const nav=useNavigate();
-  return (
-    <section className='bg-green-50 py-20 px-8 text-center'>
-      <h1 className='text-5xl font-bold text-green-800'>Your Trusted Digital Livestock Marketplace</h1>
+      <div className="hero-field-card" role="group" aria-label="Explore livestock listings by animal and location">
+        <div className="field-card-topline">
+          <span className="field-card-icon"><Sprout size={19} aria-hidden="true" /></span>
+          <span>Made for local discovery</span>
+        </div>
+        <div className="field-card-art" aria-hidden="true">
+          <span className="field-ring field-ring-one" />
+          <span className="field-ring field-ring-two" />
+          <Wheat className="field-wheat" strokeWidth={1.2} />
+        </div>
+        <div className="field-card-bottom">
+          <div>
+            <p>From farm to market</p>
+            <span>Explore by animal and location</span>
+          </div>
+          <MapPin size={21} aria-hidden="true" />
+        </div>
+      </div>
+    </div>
+  </section>
+)
 
-      <p className='mt-6 text-lg text-gray-700 max-w-2xl mx-auto'>
-        Buy and sell healthy cows, goats, hens and pigs with trusted farmers across India.
-      </p>
-
-      <button onClick={()=>{nav('browse')}} className=' cursor-pointer mt-8 bg-green-700 text-white px-8 py-3 rounded-lg hover:bg-green-800 transition'>Start Trading</button>
-    </section>
-  );
-};
-
-export default Hero;
+export default Hero

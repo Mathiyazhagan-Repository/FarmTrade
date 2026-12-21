@@ -7,6 +7,9 @@ import connectDB from './Config/db.js';
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
+    if (!process.env.JWT_SECRET) {
+        throw new Error('JWT_SECRET is required to start the backend.');
+    }
 
     await connectDB();
 

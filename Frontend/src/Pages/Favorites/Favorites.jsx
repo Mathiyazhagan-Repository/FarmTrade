@@ -1,35 +1,60 @@
-import React, { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import ListingCard from '../../Components/ListingCard/ListingCard'
 import api from '../../Services/api'
-const Favorites = ({favorites, setFavorites}) => {
+import { EmptyState, ErrorState, LoadingSkeleton } from '../../Components/UI/Feedback'
 
-    const[animals,setAnimals]=useState([])
-    useEffect(()=>{
-        fetchData()
-    },[])
-    const fetchData=async()=>{
-        try{
-            const aniData=await api.get('/animals')
-            setAnimals(aniData.data.data)
-        }catch(error){
-            console.log(error);
-        }
+const Favorites = ({ favorites, setFavorites }) => {
+  const [animals, setAnimals] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const fetchAnimals = useCallback(async () => {
+    try {
+      setLoading(true)
+      setError('')
+      const response = await api.get('/animals')
+      setAnimals(response.data.data)
+    } catch (requestError) {
+      console.error(requestError)
+      setError('Favorites could not be loaded. Please try again.')
+    } finally {
+      setLoading(false)
     }
-    const fList= animals.filter(data=>(favorites.includes(data._id)))
-    
+  }, [])
+
+  useEffect(() => {
+    fetchAnimals()
+  }, [fetchAnimals])
+
+  const favoriteAnimals = animals.filter((animal) => favorites.includes(animal._id))
+
   return (
-    <div className='max-w-2xl mx-auto'>
-
-        <h1 className='text-center text-green-600 text-2xl mt-10 pb-10'>Favorites</h1>
-        {
-          fList.length >0 ?   fList.map((data)=>(
-                <ListingCard key={data._id} animal={data} favorites={favorites} setFavorites={setFavorites}></ListingCard>
-            ))
-            :
-            <p className='text-center text-gray-400 mt-10'>No favorites found</p>
-
-            }       
+    <div className="page-shell favorites-page">
+      <header className="page-heading">
+        <p className="section-kicker">Your shortlist</p>
+        <h1>Favorites</h1>
+        <p>Listings you have saved to come back to.</p>
+      </header>
+      {loading ? (
+        <LoadingSkeleton count={4} />
+      ) : error ? (
+        <ErrorState description={error} onRetry={fetchAnimals} />
+      ) : favoriteAnimals.length ? (
+        <div className="listing-grid">
+          {favoriteAnimals.map((animal) => (
+            <ListingCard key={animal._id} animal={animal} favorites={favorites} setFavorites={setFavorites} />
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          title="No saved listings yet"
+          description="Use the heart on a listing to keep it on this page."
+          action={<Link className="button button-primary" to="/browse">Browse livestock</Link>}
+        />
+      )}
     </div>
   )
 }
+
 export default Favorites

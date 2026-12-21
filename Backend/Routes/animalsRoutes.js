@@ -5,7 +5,7 @@ import { getAnimals, createAnimal, getAnimalsById,
 
 import { protect } from '../Middlware/authMiddleware.js';
 import { authorize } from '../Middlware/authMiddleware.js';
-import upload from '../Middlware/uploadMiddleware.js';
+import { uploadImage } from '../Middlware/uploadMiddleware.js';
 
 const router = express.Router();
 
@@ -22,7 +22,7 @@ router.put('/:id', protect, authorize("admin"), updateAnimal)
 
 router.delete('/:id', protect, authorize("admin"),deleteAnimal)
 
-router.post('/', protect, authorize("admin"),upload.single('image'),createAnimal)
+router.post('/', protect, authorize("admin"),uploadImage('image'),createAnimal)
 
 
 export default router

@@ -1,0 +1,36 @@
+import { Link } from 'react-router-dom'
+import { Wheat } from 'lucide-react'
+
+const Footer = () => (
+  <footer className="site-footer">
+    <div className="footer-main">
+      <div className="footer-brand">
+        <Link to="/" className="brand-lockup">
+          <span className="brand-mark"><Wheat size={20} aria-hidden="true" /></span>
+          <span>FarmTrade</span>
+        </Link>
+        <p>A simpler way for livestock buyers and farmers to find one another.</p>
+      </div>
+      <div className="footer-section" id="about">
+        <h2>About</h2>
+        <p>FarmTrade brings livestock listings and local discovery together in one marketplace.</p>
+      </div>
+      <div className="footer-section" id="contact">
+        <h2>Contact</h2>
+        <p>Support contact details will be added when a support channel is available.</p>
+      </div>
+      <div className="footer-links">
+        <h2>Explore</h2>
+        <Link to="/">Home</Link>
+        <Link to="/browse">Browse livestock</Link>
+        <Link to="/register">Create an account</Link>
+      </div>
+    </div>
+    <div className="footer-bottom">
+      <span>© {new Date().getFullYear()} FarmTrade</span>
+      <span>Built for a better livestock marketplace</span>
+    </div>
+  </footer>
+)
+
+export default Footer

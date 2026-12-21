@@ -1,107 +1,154 @@
-import React, { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Heart, Package, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
-
+import DashboardHeader from '../../Components/UI/DashboardHeader'
+import DashboardSidebar from '../../Components/UI/DashboardSidebar'
+import ConfirmationDialog from '../../Components/UI/ConfirmationDialog'
+import Toast from '../../Components/UI/Toast'
+import { EmptyState, ErrorState, LoadingSkeleton } from '../../Components/UI/Feedback'
+import formatCurrency from '../../Utils/formatCurrency'
 
 const Dashboard = ({ favorites }) => {
-  const nav = useNavigate();
-  const [myAnimals, setMyAnimals] = useState([]);
+  const navigate = useNavigate()
+  const role = localStorage.getItem('role') || 'user'
+  const [animals, setAnimals] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selectedAnimal, setSelectedAnimal] = useState(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [toast, setToast] = useState(null)
+
+  const fetchAnimals = useCallback(async () => {
+    try {
+      setLoading(true)
+      setError('')
+      const response = await api.get('/animals')
+      setAnimals(response.data.data)
+    } catch (requestError) {
+      console.error(requestError)
+      setError('Marketplace listings could not be loaded.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     fetchAnimals()
-  }, [])
+  }, [fetchAnimals])
 
-  const fetchAnimals = async () => {
-    try {
-      const animalsData = await api.get('/animals');
-      setMyAnimals(animalsData.data.data)
-    } catch (error) {
-      console.log(error);
+  const dismissToast = useCallback(() => setToast(null), [])
 
-    }
-  }
-  const [showModele, setShowModele] = useState(false);
-  const [selectedAnimal, setSelectedAnimal] = useState(null);
-    
   const handleDelete = async () => {
+    if (!selectedAnimal) return
 
-    try{
-        await api.delete(`/animals/${selectedAnimal._id}`)
-        setMyAnimals(myAnimals.filter(data=>data._id!== selectedAnimal._id))
-        alert('Deleted Successfully')
-    }catch(error){
-      console.log(error);
-      alert('Delete Failed')
+    try {
+      setIsDeleting(true)
+      await api.delete(`/animals/${selectedAnimal._id}`)
+      setAnimals((currentAnimals) => currentAnimals.filter((animal) => animal._id !== selectedAnimal._id))
+      setToast({ message: 'Listing deleted.', type: 'success' })
+      setSelectedAnimal(null)
+    } catch (requestError) {
+      console.error(requestError)
+      setToast({ message: requestError.response?.data?.message || 'The listing could not be deleted.', type: 'error' })
+    } finally {
+      setIsDeleting(false)
     }
-
-    setShowModele(false);
-    setSelectedAnimal(null);
   }
 
-  const role=localStorage.getItem('role')
   return (
-    <>
-      <div className='max-w-6xl mx-auto p-8'>
-        <h3 className='text-3xl font-bold text-green-700 mb-8'>
-          📊 Dashboard
-        </h3>
-      {
-        role === "admin" && <div className='border rounded-lg mb-7 p-6 hover:bg-green-700 hover:text-white'>
-          <button onClick={()=>{nav('/list-animal')}} className='w-full text-2xl'>➕ Add New Animal</button>
-        </div>  
-      }
-        <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
-          <div className='border bg-white shadow-md rounded-xl p-6'>
-            <h3 className='text-center text-2xl'>🐄</h3>
-            <h3 className='text-lg font-semibold mt-3'>Total Listings</h3>
-            <p className='text-3xl font-bold text-green-700 mt-2'>{myAnimals.length}</p>
-          </div>
-          <div className='border bg-white shadow-md rounded-xl p-6'>
-            <h3 className='text-center text-2xl'>❤️</h3>
-            <h3 className='text-lg font-semibold mt-3'>Favorites</h3>
-            <p className='text-3xl font-bold text-green-700 mt-2'>{favorites.length}</p>
-          </div>
+    <div className="dashboard-shell">
+      <DashboardSidebar role={role} />
+      <section className="dashboard-main">
+        <DashboardHeader
+          title={role === 'admin' ? 'Marketplace overview' : 'Your dashboard'}
+          description="Keep an eye on listings and the activity you care about."
+          action={role === 'admin' ? (
+            <Link to="/list-animal" className="button button-primary"><Plus size={17} aria-hidden="true" /> Add listing</Link>
+          ) : null}
+        />
+
+        <div className="dashboard-stat-grid">
+          <article className="dashboard-stat">
+            <span className="stat-icon stat-icon-green"><Package size={20} aria-hidden="true" /></span>
+            <p>Marketplace listings</p>
+            <strong>{loading ? '—' : animals.length}</strong>
+          </article>
+          <article className="dashboard-stat">
+            <span className="stat-icon stat-icon-gold"><Heart size={20} aria-hidden="true" /></span>
+            <p>Saved favorites</p>
+            <strong>{favorites.length}</strong>
+          </article>
         </div>
 
-        <h3 className='text-2xl font-bold mt-10 mb-5'>My Listings</h3>
-        <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5'>
-          {
-            myAnimals.length === 0 ? <p className='text-center text-gray-500'>No listings found</p> :
-              myAnimals.map((data) => (
-                <div key={data._id} className='border bg-white rounded-lg p-5 hover:shadow-lg transition'>
-                  <img src={`${import.meta.env.VITE_API_URL}${data.image}`} alt={data.title} className="w-full h-43 object-cover rounded-lg"/>
-                  <h3 className='text-xl font bold mt-3'> {data.title}</h3>
-                  <p className='mt-3 text-gray-600'>Category: {data.category}</p>
-                  <p className='text-gray-600'>Location: {data.location}</p>
-                  <p className='text-green-700 font-bold mt-2'>Price: ₹ {data.price}</p>
-                  {
-                    role === "admin" &&    <div className='flex gap-3 mt-5'>
-                    <button onClick={() => { nav(`/editAnimal/${data._id}`) }} className='flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-800 transition'>✏️ Edit</button>
-                    <button onClick={() => { setShowModele(true); setSelectedAnimal(data) }} className='flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-800 transition'>🗑 Delete</button>
-                  </div>
-                  }
-                </div>
-              ))
-          }
-        </div>
-        {
-          showModele && (
-            <div className='fixed inset-0 bg-black/50 flex justify-center items-center'>
-              <div className='bg-white rounded-lg p-5 w-96'>
-                <p>Are you sure you want to delete</p>
-                <p>
-                  <span className='font-bold' >" {selectedAnimal?.title} " ?</span>
-                </p>
-                <div className='flex gap-3 mt-5'>
-                  <button className='bg-gray-500 text-white rounded-lg p-2 flex-1 hover:bg-gray-600' type='button' onClick={() => { setShowModele(false); setSelectedAnimal(null) }}> Cancle </button>
-                  <button onClick={handleDelete} className='bg-red-500 text-white rounded-lg p-2 flex-1 hover:bg-red-600' type='button'>Delete</button>
-                </div>
-              </div>
+        <section className="dashboard-listings" aria-labelledby="dashboard-listings-heading">
+          <div className="dashboard-section-heading">
+            <div>
+              <p className="section-kicker">Browse and manage</p>
+              <h2 id="dashboard-listings-heading">Marketplace listings</h2>
             </div>
-          )
-        }
-      </div>
-    </>
+            <Link to="/browse" className="text-link">Browse marketplace</Link>
+          </div>
+
+          {loading ? (
+            <LoadingSkeleton count={3} />
+          ) : error ? (
+            <ErrorState description={error} onRetry={fetchAnimals} />
+          ) : animals.length === 0 ? (
+            <EmptyState title="No listings yet" description="Listings will appear here when they are available." />
+          ) : (
+            <div className="dashboard-listing-grid">
+              {animals.map((animal) => (
+                <article className="dashboard-listing" key={animal._id}>
+                  <img src={`${import.meta.env.VITE_API_URL}${animal.image}`} alt={animal.title} loading="lazy" />
+                  <div className="dashboard-listing-body">
+                    <span className="listing-category">{animal.category}</span>
+                    <h3>{animal.title}</h3>
+                    <p>{animal.location}</p>
+                    <strong>{formatCurrency(animal.price)}</strong>
+                    <div className="dashboard-listing-actions">
+                      <Link to={`/details/${animal._id}`} className="text-link">View listing</Link>
+                      {role === 'admin' && (
+                        <>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            onClick={() => navigate(`/editAnimal/${animal._id}`)}
+                            aria-label={`Edit ${animal.title}`}
+                          >
+                            <Pencil size={17} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button danger-icon"
+                            onClick={() => setSelectedAnimal(animal)}
+                            aria-label={`Delete ${animal.title}`}
+                          >
+                            <Trash2 size={17} aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </section>
+
+      <ConfirmationDialog
+        open={Boolean(selectedAnimal)}
+        title="Delete this listing?"
+        description={selectedAnimal ? `“${selectedAnimal.title}” will be removed from the marketplace.` : ''}
+        confirmLabel="Delete listing"
+        confirmingLabel="Deleting…"
+        isConfirming={isDeleting}
+        onCancel={() => !isDeleting && setSelectedAnimal(null)}
+        onConfirm={handleDelete}
+      />
+      <Toast message={toast?.message} type={toast?.type} onDismiss={dismissToast} />
+    </div>
   )
 }
 

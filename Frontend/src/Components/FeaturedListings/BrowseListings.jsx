@@ -1,46 +1,67 @@
-import React from 'react'
- import ListingCard from '../ListingCard/ListingCard'
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import api from '../../Services/api'
+import ListingCard from '../ListingCard/ListingCard'
+import { EmptyState, ErrorState, LoadingSkeleton } from '../UI/Feedback'
+import { Link } from 'react-router-dom'
+
 const BrowseListings = ({ selectedCategory, searchTerm, favorites, setFavorites }) => {
-
   const [animals, setAnimals] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  const fetchAnimals = async () => {
+  const fetchAnimals = useCallback(async () => {
     try {
-      const res = await api.get('/animals')
-      setAnimals(res.data.data)
-
-    } catch (error) {
-      console.log(error);
-
+      setLoading(true)
+      setError('')
+      const response = await api.get('/animals')
+      setAnimals(response.data.data)
+    } catch (requestError) {
+      console.error(requestError)
+      setError('Listings could not be loaded. Check your connection and try again.')
+    } finally {
+      setLoading(false)
     }
-  }
-  useEffect(() => {
-    fetchAnimals()
   }, [])
 
-  let filteredAnimals = animals.filter((ani) => {
-    const categoryMatch = selectedCategory === "All" || ani.category === selectedCategory
-    const searchMatch = ani.title.toLowerCase().includes(searchTerm.toLowerCase())
-    return categoryMatch && searchMatch
+  useEffect(() => {
+    fetchAnimals()
+  }, [fetchAnimals])
+
+  const normalizedSearch = searchTerm.trim().toLowerCase()
+  const filteredAnimals = animals.filter((animal) => {
+    const categoryMatches = selectedCategory === 'All' || animal.category === selectedCategory
+    const searchMatches = !normalizedSearch || [animal.title, animal.category, animal.location]
+      .some((value) => value?.toLowerCase().includes(normalizedSearch))
+    return categoryMatches && searchMatches
   })
 
   return (
-    <section className='py-16 px-8'>
-      <h2 className='text-3xl font-bold text-center text-green-800 mb-10'>Featured Listings </h2>
-
-      <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6'>
-        {
-          filteredAnimals.length === 0 ? <div className='text-center py-10 col-span-full'>
-            <h3 className='text-2xl font-bold text-gray-600'>😔 No animals found</h3>
-            <p className='text-gray-500 mt-2'>Try another search or category</p>
-          </div>
-            : filteredAnimals.map((data) => (
-              <ListingCard key={data._id} animal={data} favorites={favorites} setFavorites={setFavorites}></ListingCard>
-            ))
-        }
+    <section className="section-shell featured-section" aria-labelledby="featured-heading">
+      <div className="section-heading">
+        <div>
+          <p className="section-kicker">The marketplace</p>
+          <h2 id="featured-heading">Livestock listings</h2>
+        </div>
+        <Link to="/browse" className="text-link">View all listings</Link>
       </div>
+
+      {loading ? (
+        <LoadingSkeleton count={4} />
+      ) : error ? (
+        <ErrorState description={error} onRetry={fetchAnimals} />
+      ) : filteredAnimals.length === 0 ? (
+        <EmptyState
+          title="No listings match that search"
+          description="Try another animal type, location or search term."
+          action={<Link className="button button-secondary" to="/browse">Browse all livestock</Link>}
+        />
+      ) : (
+        <div className="listing-grid">
+          {filteredAnimals.slice(0, 8).map((animal) => (
+            <ListingCard key={animal._id} animal={animal} favorites={favorites} setFavorites={setFavorites} />
+          ))}
+        </div>
+      )}
     </section>
   )
 }

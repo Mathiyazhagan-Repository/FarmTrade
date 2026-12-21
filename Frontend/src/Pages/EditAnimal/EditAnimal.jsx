@@ -1,131 +1,105 @@
-import React, { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import api from '../../Services/api';
- 
+import api from '../../Services/api'
+import Button from '../../Components/UI/Button'
+import FormField from '../../Components/UI/FormField'
+import { ErrorState } from '../../Components/UI/Feedback'
+
 const EditAnimal = () => {
-            const {id}=useParams();
-            let nav=useNavigate()
-            
-            const fetchAnimal=async()=>{
-              try{                
-                  const aniData=await api.get(`/animals/${id}`);
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const [formData, setFormData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [updating, setUpdating] = useState(false)
+  const [error, setError] = useState('')
 
-                  setFormData(aniData.data.data)
-              }catch(error){
-                  console.log(error);                  
-              }
-            }
-            useEffect(()=>{
-                          if(id){
-                            fetchAnimal();
-                          }
-            },[id])    
+  const fetchAnimal = useCallback(async () => {
+    try {
+      setLoading(true)
+      setError('')
+      const response = await api.get(`/animals/${id}`)
+      setFormData(response.data.data)
+    } catch (requestError) {
+      console.error(requestError)
+      setError(requestError.response?.data?.message || 'Unable to load this listing.')
+    } finally {
+      setLoading(false)
+    }
+  }, [id])
 
-    const [formData, setFormData] = useState(null);
+  useEffect(() => {
+    fetchAnimal()
+  }, [fetchAnimal])
 
-    const [updating, setUpdating] = useState(false);
-    const [error, setError] = useState("");
+  const handleChange = (event) => {
+    const { name, value } = event.target
+    setFormData((currentData) => ({ ...currentData, [name]: value }))
+  }
 
-    if (!formData) {
-        return <h2 className="text-center mt-10">Loading...</h2>;
-      }
-      const{title,category,price,age,location,description,image}=formData
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    try {
+      setUpdating(true)
+      setError('')
+      await api.put(`/animals/${id}`, formData)
+      navigate('/dashboard')
+    } catch (requestError) {
+      console.error(requestError)
+      setError(requestError.response?.data?.message || 'Unable to update this listing.')
+    } finally {
+      setUpdating(false)
+    }
+  }
 
-        const handleChange=(e)=>{
-            let{name,value}=e.target
-            setFormData({...formData,[name]:value})
-        }
-    
-        const handleSubmit=async (e)=>{
-          e.preventDefault()
-          try{
-                setUpdating(true);
-                setError("");
-                
-            await api.put(`/animals/${id}`, formData)
-            alert("Animal updated successfully");
-            nav('/dashboard')
-          }catch (error) {
-              setError(error.response?.data?.message ||  "Unable to update animal.")
-              alert("Update failed");
-            }
-            finally{
-              setUpdating(false)
-            }
-         }
+  if (loading) return <div className="page-shell"><p role="status">Loading listing…</p></div>
+  if (error && !formData) {
+    return <div className="page-shell"><ErrorState title="Listing unavailable" description={error} onRetry={fetchAnimal} /></div>
+  }
 
-return (
-<div className='max-w-2xl mx-auto bg-white shadow-lg rounded-xl p-8 mt-10'>
-      <form action=""  className='max-w-2xl mx-auto bg-white shadow-lg rounded-lg p-8' onSubmit={handleSubmit} >
-        <h1 className='text-3xl font-bold text-center text-green-700 mb-8'>🐄 Edit Animal</h1>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="title">Animal Title</label>
-          <input type="text" placeholder="Enter animal title" value={title} name="title" id="title" onChange={handleChange}
-           className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
-        </div>
-        <div className="mb-5">
-          <label className="block font-semibold mb-2">
-            Category
-          </label>
-
-          <select
-            name="category"
-            value={category}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3"
-          >
+  return (
+    <section className="form-card">
+      <p className="section-kicker">Marketplace listings</p>
+      <h1>Edit listing</h1>
+      <form className="form-grid" onSubmit={handleSubmit}>
+        <FormField id="title" label="Listing title">
+          <input className="form-control" id="title" name="title" value={formData.title} onChange={handleChange} required />
+        </FormField>
+        <FormField id="category" label="Animal type">
+          <select className="form-control" id="category" name="category" value={formData.category} onChange={handleChange} required>
             <option value="Cow">Cow</option>
             <option value="Goat">Goat</option>
             <option value="Hen">Hen</option>
             <option value="Pig">Pig</option>
           </select>
+        </FormField>
+        <FormField id="price" label="Price (INR)">
+          <input className="form-control" id="price" name="price" type="number" min="1" value={formData.price} onChange={handleChange} required />
+        </FormField>
+        <FormField id="location" label="Location">
+          <input className="form-control" id="location" name="location" value={formData.location} onChange={handleChange} required />
+        </FormField>
+        <FormField id="age" label="Age">
+          <input className="form-control" id="age" name="age" value={formData.age} onChange={handleChange} required />
+        </FormField>
+        <div className="form-grid-full">
+          <FormField id="description" label="Description">
+            <textarea className="form-control" id="description" name="description" value={formData.description || ''} onChange={handleChange} maxLength={500} />
+          </FormField>
         </div>
-        <div>
-            <label className=' block font-semibold mb-2' htmlFor="price">Price</label>
-            <input type="number" value={price} name="price" id="price" onChange={handleChange}
-            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
+        {formData.image && (
+          <div className="form-grid-full current-listing-image">
+            <p className="form-label">Current photo</p>
+            <img src={`${import.meta.env.VITE_API_URL}${formData.image}`} alt={formData.title} />
+            <p className="form-hint">Photo replacement is not available yet.</p>
+          </div>
+        )}
+        {error && <p className="form-error form-grid-full" role="alert">{error}</p>}
+        <div className="form-grid-full form-actions">
+          <Button type="submit" disabled={updating}>{updating ? 'Saving changes…' : 'Save changes'}</Button>
+          <Button type="button" variant="secondary" onClick={() => navigate('/dashboard')}>Cancel</Button>
         </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="location">Location</label>
-          <input type="text" value={location} name="location" id="location" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"/> 
-        </div>
-        <div className="mb-5">
-          <label className="block font-semibold mb-2">
-            Age
-          </label>
-
-          <input
-            type="text"
-            name="age"
-            value={age}
-            onChange={handleChange}
-            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"
-          />
-        </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="description">Description</label>
-          <textarea name="description" value={description} id="description" onChange={handleChange}
-          className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"></textarea> 
-        </div>
-        <div className="mb-5">
-          <p className="font-semibold mb-2">
-            Current Image
-          </p>
-
-          <img
-            src={`${import.meta.env.VITE_API_URL}${image}`}
-            alt={title}
-            className="w-full h-43 object-cover rounded-lg"
-          />
-        </div>
-        <div className='flex gap-4'>
-            <button type='submit' className='flex-1 bg-green-700 py-3 text-white rounded-lg disabled:opacity-50 hover:bg-green-800'>{updating ? "Updating..." : "Update Animal"}</button>        
-            <button type='button' onClick={()=>{nav('/dashboard')}} className='flex-1 bg-red-700 py-3 text-white rounded-lg hover:bg-red-800 transition'>Cancel</button>        
-        </div>
-       </form>
-    </div>
-
+      </form>
+    </section>
   )
 }
 

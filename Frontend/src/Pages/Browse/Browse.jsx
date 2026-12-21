@@ -1,124 +1,130 @@
-import React, { useEffect, useState } from 'react'
-import api from '../../Services/api';
-import ListingCard from '../../Components/ListingCard/ListingCard';
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import api from '../../Services/api'
+import ListingCard from '../../Components/ListingCard/ListingCard'
+import SearchBar from '../../Components/SearchBar/SearchBar'
+import FilterSidebar from '../../Components/UI/FilterSidebar'
+import Pagination from '../../Components/UI/Pagination'
+import { EmptyState, ErrorState, LoadingSkeleton } from '../../Components/UI/Feedback'
+
+const animalCategories = ['All', 'Cow', 'Goat', 'Hen', 'Pig']
+const pageSize = 6
 
 const Browse = ({ favorites, setFavorites }) => {
+  const [animals, setAnimals] = useState([])
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('All')
+  const [minPrice, setMinPrice] = useState('')
+  const [maxPrice, setMaxPrice] = useState('')
+  const [location, setLocation] = useState('')
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  const [animals, setAnimals] = useState([]);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState("All");
-
-  const [loading, setLoading]= useState(true);
-  const [error,setError] =useState("");
-  
-  useEffect(() => {
-    fetchAnimals();
-  }, [])
-
-  const fetchAnimals = async () => {
+  const fetchAnimals = useCallback(async () => {
     try {
-      setLoading(true);
-      setError("");
-
-      const res = await api.get('/animals')
-      setAnimals(res.data.data)
-    } catch (error) {
-      console.log(error);
-      setError("Unable to load animals. Please try again.")
-    }finally{
+      setLoading(true)
+      setError('')
+      const response = await api.get('/animals')
+      setAnimals(response.data.data)
+    } catch (requestError) {
+      console.error(requestError)
+      setError('Listings could not be loaded. Check your connection and try again.')
+    } finally {
       setLoading(false)
     }
+  }, [])
+
+  useEffect(() => {
+    fetchAnimals()
+  }, [fetchAnimals])
+
+  const updateFilter = (setter) => (value) => {
+    setter(value)
+    setPage(1)
   }
 
-    if(loading){
-      return (
-        <div className='text-center mt-10'>
-            <p className='text-lg text-gray-500'> 
-              Loading animals...
-            </p>
-        </div>
-      )
-    }
+  const clearFilters = () => {
+    setSearch('')
+    setCategory('All')
+    setMinPrice('')
+    setMaxPrice('')
+    setLocation('')
+    setPage(1)
+  }
 
-    if (error) {
-      return (
-        <div className="text-center mt-10">
-          <p className="text-lg text-red-600">
-            {error}
-          </p>
-
-          <button
-            onClick={fetchAnimals}
-            className="mt-4 bg-green-700 text-white px-6 py-2 rounded-lg hover:bg-green-800"
-          >
-            Try Again
-          </button>
-        </div>
-      );
-    }
-  const filteredAnimals=animals.filter(data=>{
-    const selectedCategory= category==='All' || data.category===category;
-    const searchedAnimal= data.title.toLowerCase().includes(search.toLowerCase())
-    return selectedCategory && searchedAnimal;
+  const normalizedSearch = search.trim().toLowerCase()
+  const normalizedLocation = location.trim().toLowerCase()
+  const filteredAnimals = animals.filter((animal) => {
+    const matchesCategory = category === 'All' || animal.category === category
+    const matchesSearch = !normalizedSearch || [animal.title, animal.category, animal.location]
+      .some((value) => value?.toLowerCase().includes(normalizedSearch))
+    const matchesLocation = !normalizedLocation || animal.location?.toLowerCase().includes(normalizedLocation)
+    const price = Number(animal.price)
+    const matchesMin = minPrice === '' || price >= Number(minPrice)
+    const matchesMax = maxPrice === '' || price <= Number(maxPrice)
+    return matchesCategory && matchesSearch && matchesLocation && matchesMin && matchesMax
   })
+  const pageItems = filteredAnimals.slice((page - 1) * pageSize, page * pageSize)
+
   return (
-    <div className='p-8'>
-      <div className='max-w-7xl mx-auto px-4 py-8'>
-        <h2 className='text-3xl font-bold text-center text-gray-800 mb-6'>Browse Animals</h2>
-      <input type="text" name="" value={search} onChange={(e) => setSearch(e.target.value)} id="" placeholder='Search animals...' className='border p-2 w-full rounded mb-4' />
-      <select name="" value={category} onChange={(e) => setCategory(e.target.value)} className='border p-2 rounded mb-8' id="">
-        <option>All</option>
-        <option>Cow</option>
-        <option>Goat</option>
-        <option>Hen</option>
-        <option>Pig</option>
-      </select>
+    <div className="page-shell browse-page">
+      <header className="page-heading browse-heading">
+        <div>
+          <p className="section-kicker">FarmTrade marketplace</p>
+          <h1>Find your next animal</h1>
+          <p>Compare livestock listings by type, price and location.</p>
+        </div>
+      </header>
+
+      <div className="browse-search">
+        <SearchBar searchTerm={search} setSearchTerm={updateFilter(setSearch)} />
       </div>
 
-      {
-        filteredAnimals.length===0? (  
-            <div className="text-center py-12">
-              <p className="text-xl text-gray-500">
-                😔 No animals found
-              </p>
+      <div className="browse-layout">
+        <FilterSidebar
+          category={category}
+          setCategory={updateFilter(setCategory)}
+          categories={animalCategories}
+          minPrice={minPrice}
+          setMinPrice={updateFilter(setMinPrice)}
+          maxPrice={maxPrice}
+          setMaxPrice={updateFilter(setMaxPrice)}
+          location={location}
+          setLocation={updateFilter(setLocation)}
+          onClear={clearFilters}
+        />
 
-              <p className="text-gray-400 mt-2">
-                Try another search or category.
-              </p>
+        <section className="browse-results" aria-label="Livestock results">
+          {!loading && !error && (
+            <div className="results-toolbar">
+              <p>{filteredAnimals.length} {filteredAnimals.length === 1 ? 'listing' : 'listings'} found</p>
+              <Link to="/#categories" className="results-category-link">Browse categories</Link>
             </div>
-            ) 
-            :      
-            <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'>
-                {
-                  filteredAnimals.map((data) => (
-                    <ListingCard key={data._id} animal={data} favorites={favorites} setFavorites={setFavorites}>
-
-                    </ListingCard>
-                  ))
-                }
-            </div>
-      }
+          )}
+          {loading ? (
+            <LoadingSkeleton count={6} />
+          ) : error ? (
+            <ErrorState description={error} onRetry={fetchAnimals} />
+          ) : pageItems.length === 0 ? (
+            <EmptyState
+              title="No listings found"
+              description="Try adjusting your search or clearing one of the filters."
+            />
+          ) : (
+            <>
+              <div className="listing-grid browse-listing-grid">
+                {pageItems.map((animal) => (
+                  <ListingCard key={animal._id} animal={animal} favorites={favorites} setFavorites={setFavorites} />
+                ))}
+              </div>
+              <Pagination page={page} pageSize={pageSize} total={filteredAnimals.length} onPageChange={setPage} />
+            </>
+          )}
+        </section>
+      </div>
     </div>
   )
 }
 
 export default Browse
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

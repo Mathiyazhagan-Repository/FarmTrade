@@ -14,50 +14,58 @@ import Favorites from '../Pages/Favorites/Favorites'
 import EditAnimal from '../Pages/EditAnimal/EditAnimal'
 import ProtectedRoute from '../Components/ProtectedRoute/ProtectedRoute'
 import Profile from '../Pages/Profile/Profile'
+import SellerOnboarding from '../Pages/SellerOnboarding/SellerOnboarding'
+import SellerApplications from '../Pages/SellerApplications/SellerApplications'
 
 const AppRoutes = ({ favorites, setFavorites }) => {
   return (
     <Routes>
       <Route element={<MainLayout favorites={favorites} />}>
-        <Route path='/' element={<Home favorites={favorites} setFavorites={setFavorites} />}></Route>
-        <Route path='/browse' element={<Browse favorites={favorites} setFavorites={setFavorites} />}></Route>
-        <Route path='/details/:id' element={<AnimalDetails />}></Route>
-        <Route path='/list-animal'
+        <Route path="/" element={<Home favorites={favorites} setFavorites={setFavorites} />} />
+        <Route path="/browse" element={<Browse favorites={favorites} setFavorites={setFavorites} />} />
+        <Route path="/details/:id" element={<AnimalDetails />} />
+        <Route path="/list-animal"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin']}>
               <ListAnimal />
             </ProtectedRoute>
           } />
-        <Route path='/dashboard'
+        <Route path="/dashboard"
           element={
             <ProtectedRoute>
               <Dashboard favorites={favorites} />
             </ProtectedRoute>
           } />
-        <Route path='/favorites' element={
+        <Route path="/favorites" element={
           <ProtectedRoute>
             <Favorites favorites={favorites} setFavorites={setFavorites} />
           </ProtectedRoute>
         } />
-        <Route path='/editAnimal/:id'
+        <Route path="/editAnimal/:id"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin']}>
               <EditAnimal />
             </ProtectedRoute>
           } />
-
+        <Route path="/profile" element={
+          <ProtectedRoute>
+            <Profile />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller-onboarding" element={
+          <ProtectedRoute allowedRoles={['user']}>
+            <SellerOnboarding />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller-applications" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <SellerApplications />
+          </ProtectedRoute>
+        } />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
-      <Route path='/profile' element={
-        <ProtectedRoute>
-          <Profile/>
-        </ProtectedRoute>}>
-      </Route>
-      <Route path='/login' element={<Login />}></Route>
-      <Route path='/register' element={<Register />}></Route>
-
-      {/* 404 found */}
-      <Route path="*" element={<NotFound />}></Route>
-
     </Routes>
   )
 }

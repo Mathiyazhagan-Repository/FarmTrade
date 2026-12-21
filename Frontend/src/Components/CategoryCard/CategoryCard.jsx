@@ -1,11 +1,26 @@
-import React from 'react'
+import { Beef, Bird, Grid2X2, PawPrint, PiggyBank } from 'lucide-react'
 
-const CategoryCard = ({icon,name,onClick}) => {
+const categoryIcons = {
+  Grid2X2,
+  Beef,
+  PawPrint,
+  Bird,
+  PiggyBank,
+}
+
+const CategoryCard = ({ icon, name, onClick, isSelected }) => {
+  const Icon = categoryIcons[icon] || Grid2X2
+
   return (
-    <div onClick={onClick} className='bg-white round-xl shadow-md p-6 text-center cursor-pointer hover:shadow-2xl hover:-translate-y-2 transition duration-300'>
-      <div className='text-6xl'>{icon}</div>
-      <h3 className='mt-4 text-xl font-semibold text-gray-800'>{name}</h3>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      className={`category-card${isSelected ? ' is-selected' : ''}`}
+      aria-pressed={isSelected}
+    >
+      <span className="category-icon"><Icon size={25} strokeWidth={1.7} aria-hidden="true" /></span>
+      <span className="category-name">{name}</span>
+    </button>
   )
 }
 

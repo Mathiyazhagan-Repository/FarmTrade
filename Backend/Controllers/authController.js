@@ -1,174 +1,437 @@
+import { randomUUID } from "node:crypto";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import AuthSession from "../Models/AuthSession.js";
 import User from "../Models/User.js";
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+import {
+    isStrongPassword,
+    isValidEmail,
+    isValidName,
+    normalizeEmail,
+    normalizePhone
+} from "../Utils/userValidation.js";
+
+const sessionDurationMs = 24 * 60 * 60 * 1000;
+
+const publicUser = (user) => ({
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    profileImage: user.profileImage,
+    role: user.role,
+    sellerApplication: user.sellerApplication
+        ? {
+            businessName: user.sellerApplication.businessName,
+            phone: user.sellerApplication.phone,
+            location: user.sellerApplication.location,
+            address: user.sellerApplication.address,
+            description: user.sellerApplication.description,
+            status: user.sellerApplication.status,
+            submittedAt: user.sellerApplication.submittedAt,
+            reviewedAt: user.sellerApplication.reviewedAt
+        }
+        : null,
+    createdAt: user.createdAt
+});
+
+const validationError = (res, message) =>
+    res.status(400).json({ success: false, message });
 
 export const register = async (req, res) => {
+    const body = req.body || {};
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const email = normalizeEmail(body.email);
+    const phone = normalizePhone(body.phone);
+    const { password } = body;
+
+    if (!isValidName(name)) {
+        return validationError(res, "Enter a name between 2 and 80 characters.");
+    }
+    if (!isValidEmail(email)) {
+        return validationError(res, "Enter a valid email address.");
+    }
+    if (!phone) {
+        return validationError(res, "Enter a valid Indian mobile number.");
+    }
+    if (!isStrongPassword(password)) {
+        return validationError(res, "Use 8–72 characters with at least one letter and one number.");
+    }
+
     try {
-        const { name, email, password } = req.body;
-
-        const existingUser = await User.findOne({ email })
-
+        const existingUser = await User.findOne({ email });
         if (existingUser) {
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
-                message: "User already exists"
+                message: "An account with this email already exists."
             });
         }
 
-        const hashedPassword = await bcrypt.hash(password, 10);
-
+        const hashedPassword = await bcrypt.hash(password, 12);
         const user = await User.create({
             name,
             email,
+            phone,
             password: hashedPassword
-        })
+        });
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
-            message: "User Registered Successfully"
+            message: "Account created. You can now sign in.",
+            data: { id: user._id, role: user.role }
         });
     } catch (error) {
-
-        res.status(500).json({
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "An account with this email already exists."
+            });
+        }
+        console.error("Account registration failed:", error);
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to create your account right now."
         });
     }
-}
+};
 
 export const login = async (req, res) => {
+    const body = req.body || {};
+    const email = normalizeEmail(body.email);
+    const { password } = body;
+
+    if (!isValidEmail(email) || typeof password !== "string" || password.length === 0) {
+        return validationError(res, "Enter a valid email and password.");
+    }
 
     try {
-        const { email, password } = req.body;
-
         const user = await User.findOne({ email });
+        const passwordMatches = user && await bcrypt.compare(password, user.password);
 
-        if (!user) {
-            return res.status(404).json({
-                success: false,
-                message: "User not found"
-            });
-        }
-
-        const isMatch =await bcrypt.compare(password, user.password)
-
-        if (!isMatch) {
+        if (!passwordMatches) {
             return res.status(401).json({
                 success: false,
-                message: "Invalid Password"
+                message: "Email or password is incorrect."
             });
         }
 
-        const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: "1d" })
-        res.status(200).json({
+        if (!process.env.JWT_SECRET) {
+            throw new Error("JWT_SECRET is not configured.");
+        }
+
+        const tokenId = randomUUID();
+        const expiresAt = new Date(Date.now() + sessionDurationMs);
+        const userId = user._id.toString();
+        const token = jwt.sign(
+            { sub: userId, jti: tokenId },
+            process.env.JWT_SECRET,
+            { expiresIn: "1d" }
+        );
+
+        await AuthSession.create({ userId, tokenId, expiresAt });
+
+        return res.status(200).json({
             success: true,
-            message: "Login Successful",
+            message: "Sign in successful.",
             token,
-            role:user.role,
-            name:user.name
+            expiresAt: expiresAt.toISOString(),
+            data: publicUser(user)
         });
     } catch (error) {
-
-        res.status(500).json({
+        console.error("Account sign in failed:", error);
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to sign in right now."
         });
-
     }
-}
+};
 
 export const getMe = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id).select('-password')
-        res.status(200).json({
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "Account not found."
+            });
+        }
+
+        return res.status(200).json({ success: true, data: publicUser(user) });
+    } catch (error) {
+        console.error("Profile retrieval failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load your profile right now."
+        });
+    }
+};
+
+export const updateMe = async (req, res) => {
+    const body = req.body || {};
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const phone = normalizePhone(body.phone);
+
+    if (!isValidName(name)) {
+        return validationError(res, "Enter a name between 2 and 80 characters.");
+    }
+    if (!phone) {
+        return validationError(res, "Enter a valid Indian mobile number.");
+    }
+
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "Account not found."
+            });
+        }
+
+        user.name = name;
+        user.phone = phone;
+        await user.save();
+
+        return res.status(200).json({
             success: true,
-            data: user
+            message: "Profile updated.",
+            data: publicUser(user)
         });
     } catch (error) {
-
-        res.status(500).json({
+        console.error("Profile update failed:", error);
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to update your profile right now."
         });
-
     }
-}
-export const updateMe = async (req, res)=>{
-    try{
-        const{name, email}=req.body
-        const user = await User.findById(req.user.id)
+};
 
-        if(!user){
+export const updateProfileImage = async (req, res) => {
+    if (!req.file) {
+        return validationError(res, "Choose an image to upload.");
+    }
+
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
             return res.status(404).json({
-                success:false,
-                message:"User not found"
-            })
+                success: false,
+                message: "Account not found."
+            });
         }
-        user.name=name;
-        user.email=email;
 
-        const updatedUser = await user.save();
-        
-        res.status(200).json({
+        user.profileImage = `/uploads/${req.file.filename}`;
+        await user.save();
+
+        return res.status(200).json({
             success: true,
-            message:"Profile updated successfully",
+            message: "Profile photo updated.",
+            data: publicUser(user)
+        });
+    } catch (error) {
+        console.error("Profile image update failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to update your profile photo right now."
+        });
+    }
+};
+
+export const changePassword = async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== "string" || !currentPassword) {
+        return validationError(res, "Enter your current password.");
+    }
+    if (!isStrongPassword(newPassword)) {
+        return validationError(res, "Use 8–72 characters with at least one letter and one number.");
+    }
+    if (currentPassword === newPassword) {
+        return validationError(res, "Choose a new password different from your current one.");
+    }
+
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "Account not found."
+            });
+        }
+
+        const passwordMatches = await bcrypt.compare(currentPassword, user.password);
+        if (!passwordMatches) {
+            return res.status(401).json({
+                success: false,
+                message: "Current password is incorrect."
+            });
+        }
+
+        user.password = await bcrypt.hash(newPassword, 12);
+        await user.save();
+        await AuthSession.updateMany(
+            { userId: user._id, tokenId: { $ne: req.user.sessionId }, revokedAt: null },
+            { $set: { revokedAt: new Date() } }
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Password changed. Other active sessions have been signed out."
+        });
+    } catch (error) {
+        console.error("Password update failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to change your password right now."
+        });
+    }
+};
+
+export const logout = async (req, res) => {
+    try {
+        await AuthSession.updateOne(
+            { userId: req.user.id, tokenId: req.user.sessionId, revokedAt: null },
+            { $set: { revokedAt: new Date() } }
+        );
+        return res.status(200).json({ success: true, message: "Signed out." });
+    } catch (error) {
+        console.error("Session revocation failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to end your server session right now."
+        });
+    }
+};
+
+export const submitSellerApplication = async (req, res) => {
+    const body = req.body || {};
+    const businessName = typeof body.businessName === "string" ? body.businessName.trim() : "";
+    const phone = normalizePhone(body.phone);
+    const location = typeof body.location === "string" ? body.location.trim() : "";
+    const address = typeof body.address === "string" ? body.address.trim() : "";
+    const description = typeof body.description === "string" ? body.description.trim() : "";
+
+    if (businessName.length < 2 || businessName.length > 100) {
+        return validationError(res, "Enter a business name between 2 and 100 characters.");
+    }
+    if (!phone) return validationError(res, "Enter a valid Indian mobile number.");
+    if (location.length < 2 || location.length > 120) {
+        return validationError(res, "Enter a location between 2 and 120 characters.");
+    }
+    if (address.length < 5 || address.length > 300) {
+        return validationError(res, "Enter an address between 5 and 300 characters.");
+    }
+    if (description.length > 1000) {
+        return validationError(res, "Keep the business description under 1,000 characters.");
+    }
+
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "Account not found."
+            });
+        }
+        if (user.role === "admin" || user.role === "seller") {
+            return res.status(409).json({
+                success: false,
+                message: "This account cannot submit a seller application."
+            });
+        }
+        if (user.sellerApplication?.status === "pending") {
+            return res.status(409).json({
+                success: false,
+                message: "Your seller application is already awaiting review."
+            });
+        }
+
+        user.sellerApplication = {
+            businessName,
+            phone,
+            location,
+            address,
+            description,
+            status: "pending",
+            submittedAt: new Date()
+        };
+        await user.save();
+
+        return res.status(201).json({
+            success: true,
+            message: "Seller application submitted for review.",
+            data: { sellerApplication: user.sellerApplication }
+        });
+    } catch (error) {
+        console.error("Seller application submission failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to submit your seller application right now."
+        });
+    }
+};
+
+export const getSellerApplications = async (req, res) => {
+    try {
+        const applications = await User.find({ "sellerApplication.status": "pending" })
+            .select("name email phone sellerApplication")
+            .sort({ "sellerApplication.submittedAt": 1 })
+            .lean();
+
+        return res.status(200).json({
+            success: true,
+            count: applications.length,
+            data: applications
+        });
+    } catch (error) {
+        console.error("Seller applications retrieval failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load seller applications right now."
+        });
+    }
+};
+
+export const reviewSellerApplication = async (req, res) => {
+    const { decision } = req.body || {};
+    if (!["approve", "reject"].includes(decision)) {
+        return validationError(res, "Choose whether to approve or reject the application.");
+    }
+
+    try {
+        const user = await User.findById(req.params.userId);
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "Account not found."
+            });
+        }
+        if (user.sellerApplication?.status !== "pending") {
+            return res.status(409).json({
+                success: false,
+                message: "This seller application is no longer awaiting review."
+            });
+        }
+
+        const approved = decision === "approve";
+        user.sellerApplication.status = approved ? "approved" : "rejected";
+        user.sellerApplication.reviewedAt = new Date();
+        user.sellerApplication.reviewedBy = req.user.id;
+        if (approved) user.role = "seller";
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: approved ? "Seller application approved." : "Seller application rejected.",
             data: {
-                id: updatedUser._id,
-                name: updatedUser.name,
-                email: updatedUser.email,
-                role: updatedUser.role
+                id: user._id,
+                role: user.role,
+                sellerApplication: user.sellerApplication
             }
         });
     } catch (error) {
-
-        res.status(500).json({
+        console.error("Seller application review failed:", error);
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to review this seller application right now."
         });
-
     }
-}
-
-export const changePassword = async (req, res) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-
-    const user = await User.findById(req.user.id);
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found"
-      });
-    }
-
-    const isMatch = await bcrypt.compare(
-      currentPassword,
-      user.password
-    );
-
-    if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        message: "Current password is incorrect"
-      });
-    }
-
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    user.password = hashedPassword;
-
-    await user.save();
-
-    res.status(200).json({
-      success: true,
-      message: "Password changed successfully"
-    });
-
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
 };

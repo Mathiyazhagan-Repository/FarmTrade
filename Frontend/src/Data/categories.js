@@ -1,28 +1,28 @@
 const categories = [
     {
-    id: 0,
-    name: "All",
-    icon: "📋",
-   },
+      id: 'all',
+      name: 'All livestock',
+      icon: 'Grid2X2',
+    },
   {
-    id: 1,
-    name: "Cow",
-    icon: "🐄",
+      id: 'cow',
+      name: 'Cow',
+      icon: 'Beef',
   },
   {
-    id: 2,
-    name: "Goat",
-    icon: "🐐",
+      id: 'goat',
+      name: 'Goat',
+      icon: 'PawPrint',
   },
   {
-    id: 3,
-    name: "Hen",
-    icon: "🐔",
+      id: 'hen',
+      name: 'Hen',
+      icon: 'Bird',
   },
   {
-    id: 4,
-    name: "Pig",
-    icon: "🐖",
+      id: 'pig',
+      name: 'Pig',
+      icon: 'PiggyBank',
   },
 ];
 

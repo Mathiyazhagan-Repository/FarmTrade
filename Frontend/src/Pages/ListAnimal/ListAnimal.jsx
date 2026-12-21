@@ -1,107 +1,92 @@
-import React, { useState } from 'react'
-import api from '../../Services/api';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import api from '../../Services/api'
+import Button from '../../Components/UI/Button'
+import FormField from '../../Components/UI/FormField'
 
 const ListAnimal = () => {
-  const nav=useNavigate();
+  const navigate = useNavigate()
   const [formData, setFormData] = useState({
-    title: "",
-    category: "",
-    age: "",
-    price: "",
-    location: "",
-    description: "",
+    title: '',
+    category: '',
+    age: '',
+    price: '',
+    location: '',
+    description: '',
     image: null,
-  });
+  })
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
 
-  const [submitting,setSubmitting]=useState(false);
-  const [error,setError]=useState("")
+  const handleChange = (event) => {
+    const { name, value, files } = event.target
+    setFormData((currentData) => ({
+      ...currentData,
+      [name]: name === 'image' ? files[0] : value,
+    }))
+  }
 
-  const { title, category, age, price, location, description, image } = formData ;
-
-  const handleChange = (e) => {
-
-    let { name, value, files } = e.target
-
-    setFormData({ ...formData, [name]: name === 'image' ? files[0] : value }) 
-  } 
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault()
     try {
-        setSubmitting(true)
-        setError("")
-        const data= new FormData();
-      
-        data.append('title',title);
-        data.append('category',category);
-        data.append('age',age)
-        data.append('price',price)
-        data.append('location',location)
-        data.append('description',description)
-        data.append('image',image)
-
-      const res= await api.post(`/animals`, data);      
-      alert('Added successfully')
-      nav('/browse')
-    } catch (error) {
-      console.log(error);
-      setError(error.response?.data?.message ||  "Unable to add animal. Please try again."
-      )
-    }finally{
+      setSubmitting(true)
+      setError('')
+      const data = new FormData()
+      Object.entries(formData).forEach(([key, value]) => {
+        if (value !== null) data.append(key, value)
+      })
+      await api.post('/animals', data)
+      navigate('/browse')
+    } catch (requestError) {
+      console.error(requestError)
+      setError(requestError.response?.data?.message || 'Unable to add this listing. Please try again.')
+    } finally {
       setSubmitting(false)
     }
   }
+
   return (
-    <div className='max-w-2xl mx-auto bg-white shadow-lg rounded-xl p-8 mt-10'>
-      <form action="" className='space-y-5' onSubmit={handleSubmit} >
-        <h2 className='text-3xl font-bold text-center text-green-700 mb-8'>🐄 List Your Animal</h2>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="title">Animal Title</label>
-          <input required type="text" placeholder="Enter animal title" value={title} name="title" id="title" onChange={handleChange}
-            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600" />
-        </div>
-        <div>
-          <label htmlFor="Category" className='font-bold'>Category</label>
-          <select required value={category} onChange={handleChange} name='category' className='w-full border rounded-lg p-4'>
-            <option value="">Select Category</option>
+    <section className="form-card">
+      <p className="section-kicker">Marketplace listings</p>
+      <h1>List livestock</h1>
+      <form className="form-grid" onSubmit={handleSubmit}>
+        <FormField id="title" label="Listing title">
+          <input className="form-control" id="title" name="title" type="text" value={formData.title} onChange={handleChange} required />
+        </FormField>
+        <FormField id="category" label="Animal type">
+          <select className="form-control" id="category" name="category" value={formData.category} onChange={handleChange} required>
+            <option value="">Select an animal</option>
             <option value="Cow">Cow</option>
             <option value="Goat">Goat</option>
             <option value="Hen">Hen</option>
             <option value="Pig">Pig</option>
           </select>
+        </FormField>
+        <FormField id="age" label="Age">
+          <input className="form-control" id="age" name="age" type="text" value={formData.age} onChange={handleChange} required />
+        </FormField>
+        <FormField id="price" label="Price (INR)">
+          <input className="form-control" id="price" name="price" type="number" min="1" inputMode="numeric" value={formData.price} onChange={handleChange} required />
+        </FormField>
+        <FormField id="location" label="Location">
+          <input className="form-control" id="location" name="location" type="text" value={formData.location} onChange={handleChange} required />
+        </FormField>
+        <FormField id="image" label="Listing photo" hint="Choose a clear photo of the animal.">
+          <input className="form-control" id="image" name="image" type="file" accept="image/*" onChange={handleChange} required />
+        </FormField>
+        <div className="form-grid-full">
+          <FormField id="description" label="Description">
+            <textarea className="form-control" id="description" name="description" value={formData.description} onChange={handleChange} maxLength={500} required />
+          </FormField>
         </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="age">Age</label>
-          <input required type="text" value={age} name="age" id="age" onChange={handleChange}
-            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600" />
+        {error && <p className="form-error form-grid-full" role="alert">{error}</p>}
+        <div className="form-grid-full">
+          <Button type="submit" disabled={submitting}>
+            {submitting ? 'Saving listing…' : 'Publish listing'}
+          </Button>
         </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="price">Price</label>
-          <input required type="number" value={price} name="price" id="price" onChange={handleChange}
-            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600" />
-        </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="location">Location</label>
-          <input required type="text" value={location} name="location" id="location" onChange={handleChange}
-            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600" />
-        </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="description">Description</label>
-          <textarea required name="description" value={description} id="description" onChange={handleChange}
-            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600"></textarea>
-        </div>
-        <div>
-          <label className=' block font-semibold mb-2' htmlFor="image">Image</label>
-          <input required type="file" name="image" id="image" accept='image/*' onChange={handleChange}
-            className="w-full border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-600" />
-        </div>
-        {
-          error && <p className='text-red-600 text-center mb-4'>{error}</p>
-        }
-        <button className='w-full bg-green-700 py-3 text-white rounded-lg hover:bg-green-800 transition'>{submitting ? "Adding Animal..." : "Add Animal"}</button>
       </form>
-    </div>
+    </section>
   )
 }
 
