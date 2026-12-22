@@ -9,6 +9,7 @@ import { getSellerDashboard } from "../Controllers/sellerDashboardController.js"
 import {
     addSellerBusinessImages,
     getSellerProfile,
+    removeSellerProfileImage,
     removeSellerBusinessImage,
     updateSellerBusiness,
     updateSellerLocation,
@@ -24,6 +25,7 @@ router.get("/dashboard", protect, authorize("seller"), getSellerDashboard);
 router.get("/profile", protect, authorize("seller"), getSellerProfile);
 router.put("/profile", protect, authorize("seller"), updateSellerProfile);
 router.put("/profile/image", protect, authorize("seller"), uploadImage("image"), updateProfileImage);
+router.delete("/profile/image", protect, authorize("seller"), removeSellerProfileImage);
 router.put("/business", protect, authorize("seller"), updateSellerBusiness);
 router.put("/location", protect, authorize("seller"), updateSellerLocation);
 router.post("/business/images", protect, authorize("seller"), uploadListingImages, addSellerBusinessImages);

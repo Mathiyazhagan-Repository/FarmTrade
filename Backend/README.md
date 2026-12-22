@@ -47,6 +47,7 @@ Seller profile routes require an authenticated active seller. The backend derive
 - `GET /api/seller/profile` retrieves the signed-in seller's personal and business profile.
 - `PUT /api/seller/profile` updates the seller's name and phone. Email changes remain unavailable until email verification is supported.
 - `PUT /api/seller/profile/image` accepts an `image` multipart field.
+- `DELETE /api/seller/profile/image` removes the signed-in seller's profile photo.
 - `PUT /api/seller/business` updates business details.
 - `PUT /api/seller/location` updates farm address and location details.
 - `POST /api/seller/business/images` accepts up to five `images` multipart files.

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { afterEach, test } from "node:test";
 import SellerProfile from "../Models/SellerProfile.js";
+import User from "../Models/User.js";
 import {
+    removeSellerProfileImage,
     updateSellerBusiness,
     updateSellerLocation
 } from "../Controllers/sellerProfileController.js";
@@ -101,4 +104,27 @@ test("location edits validate the full location but stage each update for review
     assert.equal(res.statusCode, 200);
     assert.equal(profile.pinCode, "636102");
     assert.equal(profile.pendingBusinessChanges.pinCode, "636103");
+});
+
+test("profile photo removal clears only the authenticated seller's stored image", async () => {
+    const user = {
+        _id: userId,
+        name: "Farm Owner",
+        email: "owner@example.com",
+        phone: "+919876543210",
+        profileImage: `/uploads/${randomUUID()}.jpg`,
+        role: "seller",
+        save: async () => user
+    };
+    replaceMethod(User, "findById", async (requestedUserId) => {
+        assert.equal(requestedUserId, userId);
+        return user;
+    });
+
+    const res = response();
+    await removeSellerProfileImage({ user: { id: userId } }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(user.profileImage, "");
+    assert.equal(res.body.data.profileImage, "");
 });

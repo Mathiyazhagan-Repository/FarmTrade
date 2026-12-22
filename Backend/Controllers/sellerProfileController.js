@@ -160,6 +160,48 @@ export const updateSellerProfile = async (req, res) => {
     }
 };
 
+export const removeSellerProfileImage = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({ success: false, message: "Seller account not found." });
+        }
+
+        const imagePath = user.profileImage;
+        user.profileImage = "";
+        await user.save();
+
+        const managedImage = typeof imagePath === "string"
+            ? /^\/uploads\/([a-f\d-]{36}\.(?:jpg|png|webp|gif))$/i.exec(imagePath)
+            : null;
+        if (managedImage) {
+            try {
+                await unlink(path.join(process.cwd(), "uploads", managedImage[1]));
+            } catch (error) {
+                if (error.code !== "ENOENT") {
+                    console.error("Seller profile image file removal failed:", error);
+                    return res.status(500).json({
+                        success: false,
+                        message: "Your profile photo was removed, but its stored image could not be deleted."
+                    });
+                }
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile photo removed.",
+            data: safeAccount(user)
+        });
+    } catch (error) {
+        console.error("Seller profile image removal failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to remove your profile photo right now."
+        });
+    }
+};
+
 const updateSellerBusinessFields = async (req, res, allowedFields) => {
     const body = req.body || {};
     const fieldError = validateFields(body, allowedFields);
