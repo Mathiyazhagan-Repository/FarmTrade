@@ -12,6 +12,8 @@ const Register = () => {
     name: '',
     email: '',
     phone: '',
+    accountType: 'buyer',
+    termsAccepted: false,
     password: '',
     confirmPassword: '',
   })
@@ -22,7 +24,8 @@ const Register = () => {
 
   const handleChange = (event) => {
     const { name, value } = event.target
-    setFormData((currentData) => ({ ...currentData, [name]: value }))
+    const nextValue = event.target.type === 'checkbox' ? event.target.checked : value
+    setFormData((currentData) => ({ ...currentData, [name]: nextValue }))
     if (error) setError('')
   }
 
@@ -42,6 +45,10 @@ const Register = () => {
       setError('Passwords do not match.')
       return
     }
+    if (!formData.termsAccepted) {
+      setError('Accept the terms and privacy policy to create your account.')
+      return
+    }
 
     try {
       setSubmitting(true)
@@ -51,10 +58,17 @@ const Register = () => {
         email: formData.email.trim().toLowerCase(),
         phone,
         password: formData.password,
+        accountType: formData.accountType,
+        termsAccepted: formData.termsAccepted,
       })
       navigate('/login', {
         replace: true,
-        state: { message: 'Your buyer account is ready. Sign in to continue.' },
+        state: {
+          message: formData.accountType === 'seller'
+            ? 'Your account is ready. Sign in, then add your farm details for verification.'
+            : 'Your buyer account is ready. Sign in to continue.',
+          intendedRole: formData.accountType,
+        },
       })
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to create your account. Please try again.')
@@ -110,9 +124,37 @@ const Register = () => {
               required
             />
           </FormField>
-          <FormField id="accountType" label="Account type" hint="You can apply to sell after creating your account.">
-            <input className="form-control" id="accountType" type="text" value="Buyer" readOnly />
-          </FormField>
+          <fieldset className="account-type-field">
+            <legend>Account type</legend>
+            <div className="account-type-options">
+              <label className={`account-type-option${formData.accountType === 'buyer' ? ' is-selected' : ''}`}>
+                <input
+                  type="radio"
+                  name="accountType"
+                  value="buyer"
+                  checked={formData.accountType === 'buyer'}
+                  onChange={handleChange}
+                />
+                <span>
+                  <strong>Buyer</strong>
+                  <small>Browse, save and purchase livestock</small>
+                </span>
+              </label>
+              <label className={`account-type-option${formData.accountType === 'seller' ? ' is-selected' : ''}`}>
+                <input
+                  type="radio"
+                  name="accountType"
+                  value="seller"
+                  checked={formData.accountType === 'seller'}
+                  onChange={handleChange}
+                />
+                <span>
+                  <strong>Seller</strong>
+                  <small>Apply to list and manage livestock</small>
+                </span>
+              </label>
+            </div>
+          </fieldset>
           <FormField id="password" label="Password">
             <div className="password-field">
               <input
@@ -171,6 +213,19 @@ const Register = () => {
               </button>
             </div>
           </FormField>
+          <label className="seller-checkbox-field registration-terms">
+            <input
+              type="checkbox"
+              name="termsAccepted"
+              checked={formData.termsAccepted}
+              onChange={handleChange}
+              required
+            />
+            <span>
+              <strong>I agree to the terms and privacy policy</strong>
+              <small>I understand seller tools remain unavailable until my account is verified.</small>
+            </span>
+          </label>
           {error && <p className="auth-error" role="alert">{error}</p>}
           <Button type="submit" className="auth-submit" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Create account'}

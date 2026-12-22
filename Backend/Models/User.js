@@ -41,6 +41,72 @@ const sellerApplicationSchema = new mongoose.Schema(
     { _id: false }
 );
 
+const addressSchema = new mongoose.Schema({
+    fullName: {
+        type: String,
+        required: true,
+        trim: true,
+        minlength: 2,
+        maxlength: 80
+    },
+    phone: {
+        type: String,
+        required: true,
+        trim: true,
+        match: /^\+91[6-9]\d{9}$/
+    },
+    addressLine: {
+        type: String,
+        required: true,
+        trim: true,
+        minlength: 5,
+        maxlength: 200
+    },
+    locality: {
+        type: String,
+        required: true,
+        trim: true,
+        minlength: 2,
+        maxlength: 100
+    },
+    city: {
+        type: String,
+        required: true,
+        trim: true,
+        minlength: 2,
+        maxlength: 100
+    },
+    district: {
+        type: String,
+        required: true,
+        trim: true,
+        minlength: 2,
+        maxlength: 100
+    },
+    state: {
+        type: String,
+        required: true,
+        trim: true,
+        minlength: 2,
+        maxlength: 100
+    },
+    pinCode: {
+        type: String,
+        required: true,
+        match: /^\d{6}$/
+    },
+    landmark: {
+        type: String,
+        trim: true,
+        maxlength: 120,
+        default: ""
+    },
+    isDefault: {
+        type: Boolean,
+        default: false
+    }
+});
+
 const userSchema = new mongoose.Schema(
     {
         name: {
@@ -73,16 +139,36 @@ const userSchema = new mongoose.Schema(
             default: ""
         },
 
+        addresses: {
+            type: [addressSchema],
+            default: []
+        },
+
+        isActive: {
+            type: Boolean,
+            default: true
+        },
+
         password: {
             type: String,
             required: true,
             minlength: 8
         },
 
+        termsAcceptedAt: {
+            type: Date,
+            default: null
+        },
+
         role: {
             type: String,
             enum: ["user", "admin", "seller"],
             default: "user"
+        },
+
+        isFeaturedSeller: {
+            type: Boolean,
+            default: false
         },
 
         sellerApplication: {

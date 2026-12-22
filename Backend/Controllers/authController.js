@@ -1,8 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import AuthSession from "../Models/AuthSession.js";
+import PasswordResetToken from "../Models/PasswordResetToken.js";
+import SellerProfile from "../Models/SellerProfile.js";
 import User from "../Models/User.js";
+import { isPasswordResetEmailConfigured, sendPasswordResetEmail } from "../Services/passwordResetEmail.js";
 import {
     isStrongPassword,
     isValidEmail,
@@ -45,6 +48,9 @@ export const register = async (req, res) => {
     const phone = normalizePhone(body.phone);
     const { password } = body;
 
+    if (body.termsAccepted !== true) {
+        return validationError(res, "Accept the terms and privacy policy to create your account.");
+    }
     if (!isValidName(name)) {
         return validationError(res, "Enter a name between 2 and 80 characters.");
     }
@@ -72,7 +78,8 @@ export const register = async (req, res) => {
             name,
             email,
             phone,
-            password: hashedPassword
+            password: hashedPassword,
+            termsAcceptedAt: new Date()
         });
 
         return res.status(201).json({
@@ -115,6 +122,13 @@ export const login = async (req, res) => {
             });
         }
 
+        if (user.role === "user" && user.isActive === false) {
+            return res.status(403).json({
+                success: false,
+                message: "This account is deactivated. Contact FarmTrade support to restore access."
+            });
+        }
+
         if (!process.env.JWT_SECRET) {
             throw new Error("JWT_SECRET is not configured.");
         }
@@ -142,6 +156,119 @@ export const login = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Unable to sign in right now."
+        });
+    }
+};
+
+const passwordResetTokenHash = (token) => createHash("sha256").update(token).digest("hex");
+const passwordResetTokenDurationMs = 60 * 60 * 1000;
+const passwordResetRequestMessage = "If an account exists for that email, a password reset link will be sent.";
+
+export const forgotPassword = async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!isValidEmail(email)) {
+        return validationError(res, "Enter a valid email address.");
+    }
+    if (!isPasswordResetEmailConfigured()) {
+        return res.status(503).json({
+            success: false,
+            message: "Password recovery is unavailable until email delivery is configured."
+        });
+    }
+
+    try {
+        const user = await User.findOne({ email }).select("_id email");
+        if (!user) {
+            return res.status(200).json({
+                success: true,
+                message: passwordResetRequestMessage
+            });
+        }
+
+        const token = randomBytes(32).toString("hex");
+        const tokenHash = passwordResetTokenHash(token);
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + passwordResetTokenDurationMs);
+        await PasswordResetToken.findOneAndUpdate(
+            { user: user._id },
+            { $set: { tokenHash, expiresAt, createdAt: now } },
+            { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+        );
+
+        const frontendUrl = new URL(process.env.FRONTEND_URL);
+        frontendUrl.pathname = "/reset-password";
+        frontendUrl.search = "";
+        frontendUrl.hash = `token=${token}`;
+
+        try {
+            await sendPasswordResetEmail({ email: user.email, resetUrl: frontendUrl.toString() });
+        } catch {
+            console.error("Password reset email delivery failed.");
+            try {
+                await PasswordResetToken.deleteOne({ user: user._id, tokenHash });
+            } catch (cleanupError) {
+                console.error("Unable to remove the undelivered password reset token:", cleanupError);
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: passwordResetRequestMessage
+        });
+    } catch (error) {
+        console.error("Password reset request failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to process the password reset request right now."
+        });
+    }
+};
+
+export const resetPassword = async (req, res) => {
+    const { token, newPassword } = req.body || {};
+    if (typeof token !== "string" || !/^[\da-f]{64}$/i.test(token)) {
+        return validationError(res, "This password reset link is invalid or has expired.");
+    }
+    if (!isStrongPassword(newPassword)) {
+        return validationError(res, "Use 8–72 characters with at least one letter and one number.");
+    }
+
+    try {
+        const resetRecord = await PasswordResetToken.findOneAndDelete({
+            tokenHash: passwordResetTokenHash(token),
+            expiresAt: { $gt: new Date() }
+        });
+        if (!resetRecord) {
+            return res.status(400).json({
+                success: false,
+                message: "This password reset link is invalid or has expired."
+            });
+        }
+
+        const user = await User.findById(resetRecord.user);
+        if (!user) {
+            return res.status(400).json({
+                success: false,
+                message: "This password reset link is invalid or has expired."
+            });
+        }
+
+        user.password = await bcrypt.hash(newPassword, 12);
+        await user.save();
+        await AuthSession.updateMany(
+            { userId: user._id, revokedAt: null },
+            { $set: { revokedAt: new Date() } }
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Password reset. Sign in with your new password."
+        });
+    } catch (error) {
+        console.error("Password reset failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to reset your password right now."
         });
     }
 };
@@ -341,6 +468,13 @@ export const submitSellerApplication = async (req, res) => {
             return res.status(409).json({
                 success: false,
                 message: "Your seller application is already awaiting review."
+            });
+        }
+        const existingSellerProfile = await SellerProfile.findOne({ userId: user._id }).select("_id");
+        if (existingSellerProfile) {
+            return res.status(409).json({
+                success: false,
+                message: "A seller profile already exists for this account."
             });
         }
 

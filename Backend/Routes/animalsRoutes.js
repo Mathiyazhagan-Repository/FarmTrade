@@ -1,28 +1,41 @@
 import express from 'express'
 import { getAnimals, createAnimal, getAnimalsById,
-         updateAnimal, deleteAnimal, searchAnimals, 
-         filterAnimals} from '../Controllers/animalController.js';
+         updateAnimal, deleteAnimal, getFeaturedAnimals,
+         getRecommendedAnimals, getSimilarAnimals,
+         createSellerAnimal, getSellerAnimals, getSellerAnimal,
+         updateSellerAnimal, updateSellerAnimalAvailability,
+         deleteSellerAnimal, getPendingSellerAnimals,
+         reviewSellerAnimal} from '../Controllers/animalController.js';
 
 import { protect } from '../Middlware/authMiddleware.js';
 import { authorize } from '../Middlware/authMiddleware.js';
-import { uploadImage } from '../Middlware/uploadMiddleware.js';
+import { uploadListingImages } from '../Middlware/uploadMiddleware.js';
 
 const router = express.Router();
 
-router.get('/search',searchAnimals)
-
-router.get('/filter',filterAnimals)
-
+router.get('/featured', getFeaturedAnimals);
+router.get('/recommended', getRecommendedAnimals);
+router.get('/search', getAnimals);
+router.get('/filter', getAnimals);
+router.get('/seller/mine', protect, authorize("seller"), getSellerAnimals);
+router.post('/seller', protect, authorize("seller"), uploadListingImages, createSellerAnimal);
+router.get('/seller/:id', protect, authorize("seller"), getSellerAnimal);
+router.put('/seller/:id', protect, authorize("seller"), uploadListingImages, updateSellerAnimal);
+router.patch('/seller/:id/availability', protect, authorize("seller"), updateSellerAnimalAvailability);
+router.delete('/seller/:id', protect, authorize("seller"), deleteSellerAnimal);
+router.get('/admin/pending', protect, authorize("admin"), getPendingSellerAnimals);
+router.patch('/admin/:id/review', protect, authorize("admin"), reviewSellerAnimal);
+router.get('/:id/similar', getSimilarAnimals);
 
 router.get('/', getAnimals);
 
-router.get('/:id', getAnimalsById)
+router.get('/:id', getAnimalsById);
 
-router.put('/:id', protect, authorize("admin"), updateAnimal)
+router.put('/:id', protect, authorize("admin"), uploadListingImages, updateAnimal);
 
-router.delete('/:id', protect, authorize("admin"),deleteAnimal)
+router.delete('/:id', protect, authorize("admin"), deleteAnimal);
 
-router.post('/', protect, authorize("admin"),uploadImage('image'),createAnimal)
+router.post('/', protect, authorize("admin"), uploadListingImages, createAnimal);
 
 
 export default router

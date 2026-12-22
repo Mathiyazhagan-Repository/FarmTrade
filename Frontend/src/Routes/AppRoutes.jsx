@@ -16,6 +16,27 @@ import ProtectedRoute from '../Components/ProtectedRoute/ProtectedRoute'
 import Profile from '../Pages/Profile/Profile'
 import SellerOnboarding from '../Pages/SellerOnboarding/SellerOnboarding'
 import SellerApplications from '../Pages/SellerApplications/SellerApplications'
+import CategoryPage from '../Pages/Category/CategoryPage'
+import SellerDirectory from '../Pages/Sellers/SellerDirectory'
+import SellerProfile from '../Pages/Sellers/SellerProfile'
+import About from '../Pages/About/About'
+import Contact from '../Pages/Contact/Contact'
+import FAQ from '../Pages/FAQ/FAQ'
+import AdminInbox from '../Pages/AdminInbox/AdminInbox'
+import CategoryManagement from '../Pages/CategoryManagement/CategoryManagement'
+import SellerManagement from '../Pages/SellerManagement/SellerManagement'
+import TestimonialManagement from '../Pages/TestimonialManagement/TestimonialManagement'
+import SellerListings from '../Pages/SellerListings/SellerListings'
+import SellerListingForm from '../Pages/SellerListings/SellerListingForm'
+import SellerListingPreview from '../Pages/SellerListings/SellerListingPreview'
+import ListingReviews from '../Pages/ListingReviews/ListingReviews'
+import ForgotPassword from '../Pages/ForgotPassword/ForgotPassword'
+import ResetPassword from '../Pages/ResetPassword/ResetPassword'
+import ChangePassword from '../Pages/ChangePassword/ChangePassword'
+import AccountLayout from '../Pages/Account/AccountLayout'
+import ProfileSettings from '../Pages/Account/ProfileSettings'
+import AddressesPage from '../Pages/Account/AddressesPage'
+import SecuritySettings from '../Pages/Account/SecuritySettings'
 
 const AppRoutes = ({ favorites, setFavorites }) => {
   return (
@@ -23,7 +44,13 @@ const AppRoutes = ({ favorites, setFavorites }) => {
       <Route element={<MainLayout favorites={favorites} />}>
         <Route path="/" element={<Home favorites={favorites} setFavorites={setFavorites} />} />
         <Route path="/browse" element={<Browse favorites={favorites} setFavorites={setFavorites} />} />
-        <Route path="/details/:id" element={<AnimalDetails />} />
+        <Route path="/details/:id" element={<AnimalDetails favorites={favorites} setFavorites={setFavorites} />} />
+        <Route path="/categories/:slug" element={<CategoryPage favorites={favorites} setFavorites={setFavorites} />} />
+        <Route path="/sellers" element={<SellerDirectory />} />
+        <Route path="/sellers/:id" element={<SellerProfile favorites={favorites} setFavorites={setFavorites} />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="/faq" element={<FAQ />} />
         <Route path="/list-animal"
           element={
             <ProtectedRoute allowedRoles={['admin']}>
@@ -47,13 +74,51 @@ const AppRoutes = ({ favorites, setFavorites }) => {
               <EditAnimal />
             </ProtectedRoute>
           } />
+        <Route path="/seller/listings"
+          element={
+            <ProtectedRoute allowedRoles={['seller']}>
+              <SellerListings />
+            </ProtectedRoute>
+          } />
+        <Route path="/seller/listings/new"
+          element={
+            <ProtectedRoute allowedRoles={['seller']}>
+              <SellerListingForm />
+            </ProtectedRoute>
+          } />
+        <Route path="/seller/listings/:id/edit"
+          element={
+            <ProtectedRoute allowedRoles={['seller']}>
+              <SellerListingForm />
+            </ProtectedRoute>
+          } />
+        <Route path="/seller/listings/:id"
+          element={
+            <ProtectedRoute allowedRoles={['seller']}>
+              <SellerListingPreview />
+            </ProtectedRoute>
+          } />
         <Route path="/profile" element={
           <ProtectedRoute>
             <Profile />
           </ProtectedRoute>
         } />
-        <Route path="/seller-onboarding" element={
+        <Route path="/account" element={
           <ProtectedRoute allowedRoles={['user']}>
+            <AccountLayout />
+          </ProtectedRoute>
+        }>
+          <Route index element={<ProfileSettings />} />
+          <Route path="addresses" element={<AddressesPage />} />
+          <Route path="security" element={<SecuritySettings />} />
+        </Route>
+        <Route path="/change-password" element={
+          <ProtectedRoute allowedRoles={['user']}>
+            <ChangePassword />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller-onboarding" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
             <SellerOnboarding />
           </ProtectedRoute>
         } />
@@ -62,8 +127,35 @@ const AppRoutes = ({ favorites, setFavorites }) => {
             <SellerApplications />
           </ProtectedRoute>
         } />
+        <Route path="/admin/inbox" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminInbox />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/categories" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <CategoryManagement />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/sellers" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <SellerManagement />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/listing-reviews" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <ListingReviews />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/testimonials" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <TestimonialManagement />
+          </ProtectedRoute>
+        } />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

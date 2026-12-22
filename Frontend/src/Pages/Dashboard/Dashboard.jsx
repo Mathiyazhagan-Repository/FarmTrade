@@ -8,8 +8,9 @@ import ConfirmationDialog from '../../Components/UI/ConfirmationDialog'
 import Toast from '../../Components/UI/Toast'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../Components/UI/Feedback'
 import formatCurrency from '../../Utils/formatCurrency'
+import SellerDashboard from './SellerDashboard'
 
-const Dashboard = ({ favorites }) => {
+const MarketplaceDashboard = ({ favorites }) => {
   const navigate = useNavigate()
   const role = localStorage.getItem('role') || 'user'
   const [animals, setAnimals] = useState([])
@@ -151,5 +152,11 @@ const Dashboard = ({ favorites }) => {
     </div>
   )
 }
+
+const Dashboard = (props) => (
+  localStorage.getItem('role') === 'seller'
+    ? <SellerDashboard />
+    : <MarketplaceDashboard {...props} />
+)
 
 export default Dashboard

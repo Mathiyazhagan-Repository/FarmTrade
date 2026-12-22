@@ -1,5 +1,6 @@
 import {
   BadgeDollarSign,
+  ClipboardCheck,
   Heart,
   LayoutDashboard,
   MessageCircle,
@@ -24,9 +25,9 @@ const buyerItems = [
 
 const sellerItems = [
   { label: 'Seller dashboard', to: '/dashboard', Icon: LayoutDashboard },
+  { label: 'My listings', to: '/seller/listings', Icon: Store, end: true },
+  { label: 'Add livestock', to: '/seller/listings/new', Icon: Package },
   { label: 'Profile', to: '/profile', Icon: UserRound },
-  { label: 'My listings', Icon: Store, soon: true },
-  { label: 'Add livestock', Icon: Package, soon: true },
   { label: 'Orders', Icon: ShoppingBag, soon: true },
   { label: 'Earnings', Icon: BadgeDollarSign, soon: true },
   { label: 'Store settings', Icon: Settings, soon: true },
@@ -36,12 +37,14 @@ const adminItems = [
   { label: 'Admin dashboard', to: '/dashboard', Icon: LayoutDashboard },
   { label: 'Listings', to: '/dashboard#dashboard-listings-heading', Icon: Package, anchor: true },
   { label: 'Seller applications', to: '/seller-applications', Icon: Store },
+  { label: 'Listing reviews', to: '/admin/listing-reviews', Icon: ClipboardCheck },
   { label: 'Profile', to: '/profile', Icon: UserRound },
   { label: 'Users', Icon: Users, soon: true },
-  { label: 'Sellers', Icon: Store, soon: true },
+  { label: 'Sellers', to: '/admin/sellers', Icon: Store },
   { label: 'Orders', Icon: ShoppingBag, soon: true },
-  { label: 'Categories', Icon: Package, soon: true },
-  { label: 'Reports', Icon: BadgeDollarSign, soon: true },
+  { label: 'Categories', to: '/admin/categories', Icon: Package },
+  { label: 'Marketplace inbox', to: '/admin/inbox', Icon: BadgeDollarSign },
+  { label: 'Customer stories', to: '/admin/testimonials', Icon: MessageCircle },
   { label: 'Settings', Icon: Settings, soon: true },
 ]
 
@@ -49,10 +52,10 @@ const DashboardSidebar = ({ role = 'user' }) => {
   const items = role === 'admin' ? adminItems : role === 'seller' ? sellerItems : buyerItems
 
   return (
-    <aside className="dashboard-sidebar" aria-label="Workspace navigation">
+    <aside className={`dashboard-sidebar${role === 'seller' ? ' dashboard-sidebar-seller' : ''}`} aria-label="Workspace navigation">
       <p className="dashboard-sidebar-label">{role === 'admin' ? 'Administration' : role === 'seller' ? 'Seller tools' : 'Your account'}</p>
       <nav>
-        {items.map(({ label, to, Icon, soon, anchor }) => (
+        {items.map(({ label, to, Icon, soon, anchor, end }) => (
           soon ? (
             <span className="dashboard-nav-link is-disabled" key={label} aria-disabled="true" title="This area is not available yet">
               <Icon size={18} aria-hidden="true" />
@@ -68,7 +71,7 @@ const DashboardSidebar = ({ role = 'user' }) => {
             <NavLink
               to={to}
               key={label}
-              end={to === '/dashboard'}
+              end={end ?? to === '/dashboard'}
               className={({ isActive }) => `dashboard-nav-link${isActive ? ' is-active' : ''}`}
             >
               <Icon size={18} aria-hidden="true" />

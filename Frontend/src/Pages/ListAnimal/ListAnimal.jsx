@@ -1,84 +1,121 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
+import AnimalFormFields from '../../Components/Marketplace/AnimalFormFields'
 import Button from '../../Components/UI/Button'
-import FormField from '../../Components/UI/FormField'
+import { ErrorState } from '../../Components/UI/Feedback'
+
+const emptyListing = {
+  title: '',
+  category: '',
+  breed: '',
+  age: '',
+  ageMonths: '',
+  gender: 'unspecified',
+  weightKg: '',
+  price: '',
+  location: '',
+  availability: 'available',
+  seller: '',
+  description: '',
+  healthDetails: '',
+  vaccinationDetails: '',
+  isFeatured: false,
+}
 
 const ListAnimal = () => {
   const navigate = useNavigate()
-  const [formData, setFormData] = useState({
-    title: '',
-    category: '',
-    age: '',
-    price: '',
-    location: '',
-    description: '',
-    image: null,
-  })
+  const [formData, setFormData] = useState(emptyListing)
+  const [categories, setCategories] = useState([])
+  const [sellers, setSellers] = useState([])
+  const [photos, setPhotos] = useState([])
+  const [loadingReferences, setLoadingReferences] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      api.get('/api/categories'),
+      api.get('/api/sellers', { params: { limit: 50 } }),
+    ]).then(([categoryResponse, sellerResponse]) => {
+      if (!active) return
+      setCategories(categoryResponse.data.data)
+      setSellers(sellerResponse.data.data)
+    }).catch((requestError) => {
+      if (active) setError(requestError.response?.data?.message || 'Listing options could not be loaded.')
+    }).finally(() => {
+      if (active) setLoadingReferences(false)
+    })
+
+    return () => { active = false }
+  }, [])
+
   const handleChange = (event) => {
-    const { name, value, files } = event.target
+    const { name, value, checked, type } = event.target
     setFormData((currentData) => ({
       ...currentData,
-      [name]: name === 'image' ? files[0] : value,
+      [name]: type === 'checkbox' ? checked : value,
     }))
+  }
+
+  const handlePhotosChange = (files) => {
+    setPhotos(files)
+    if (files.length > 5) setError('Choose no more than five photos.')
+    else if (files.some((file) => file.size > 5 * 1024 * 1024)) setError('Each photo must be 5 MB or smaller.')
+    else setError('')
   }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (photos.length === 0 || photos.length > 5) {
+      setError('Upload between one and five listing photos.')
+      return
+    }
+    if (photos.some((file) => file.size > 5 * 1024 * 1024)) {
+      setError('Each photo must be 5 MB or smaller.')
+      return
+    }
+
     try {
       setSubmitting(true)
       setError('')
       const data = new FormData()
       Object.entries(formData).forEach(([key, value]) => {
-        if (value !== null) data.append(key, value)
+        data.append(key, String(value))
       })
+      photos.forEach((photo) => data.append('images', photo))
       await api.post('/animals', data)
       navigate('/browse')
     } catch (requestError) {
-      console.error(requestError)
       setError(requestError.response?.data?.message || 'Unable to add this listing. Please try again.')
     } finally {
       setSubmitting(false)
     }
   }
 
+  if (loadingReferences) {
+    return <div className="page-shell"><p role="status">Loading listing options…</p></div>
+  }
+  if (error && categories.length === 0) {
+    return <div className="page-shell"><ErrorState title="Listing options unavailable" description={error} /></div>
+  }
+
   return (
-    <section className="form-card">
+    <section className="form-card animal-listing-form">
       <p className="section-kicker">Marketplace listings</p>
       <h1>List livestock</h1>
+      <p className="animal-form-intro">Add clear, accurate details so buyers can compare your listing.</p>
       <form className="form-grid" onSubmit={handleSubmit}>
-        <FormField id="title" label="Listing title">
-          <input className="form-control" id="title" name="title" type="text" value={formData.title} onChange={handleChange} required />
-        </FormField>
-        <FormField id="category" label="Animal type">
-          <select className="form-control" id="category" name="category" value={formData.category} onChange={handleChange} required>
-            <option value="">Select an animal</option>
-            <option value="Cow">Cow</option>
-            <option value="Goat">Goat</option>
-            <option value="Hen">Hen</option>
-            <option value="Pig">Pig</option>
-          </select>
-        </FormField>
-        <FormField id="age" label="Age">
-          <input className="form-control" id="age" name="age" type="text" value={formData.age} onChange={handleChange} required />
-        </FormField>
-        <FormField id="price" label="Price (INR)">
-          <input className="form-control" id="price" name="price" type="number" min="1" inputMode="numeric" value={formData.price} onChange={handleChange} required />
-        </FormField>
-        <FormField id="location" label="Location">
-          <input className="form-control" id="location" name="location" type="text" value={formData.location} onChange={handleChange} required />
-        </FormField>
-        <FormField id="image" label="Listing photo" hint="Choose a clear photo of the animal.">
-          <input className="form-control" id="image" name="image" type="file" accept="image/*" onChange={handleChange} required />
-        </FormField>
-        <div className="form-grid-full">
-          <FormField id="description" label="Description">
-            <textarea className="form-control" id="description" name="description" value={formData.description} onChange={handleChange} maxLength={500} required />
-          </FormField>
-        </div>
+        <AnimalFormFields
+          formData={formData}
+          onChange={handleChange}
+          categories={categories}
+          sellers={sellers}
+          photos={photos}
+          onPhotosChange={handlePhotosChange}
+          requirePhoto
+        />
         {error && <p className="form-error form-grid-full" role="alert">{error}</p>}
         <div className="form-grid-full">
           <Button type="submit" disabled={submitting}>

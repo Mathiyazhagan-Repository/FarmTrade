@@ -1,8 +1,20 @@
 import { Search, X } from 'lucide-react'
 
-const SearchBar = ({ searchTerm, setSearchTerm, placeholder = 'Search animals, breeds or locations' }) => {
+const SearchBar = ({
+  searchTerm,
+  setSearchTerm,
+  onSubmit,
+  placeholder = 'Search animals, breeds or locations',
+}) => {
   return (
-    <div className="search-control">
+    <form
+      className="search-control"
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSubmit?.()
+      }}
+    >
       <Search size={20} aria-hidden="true" />
       <label className="sr-only" htmlFor="marketplace-search">Search livestock</label>
       <input
@@ -19,7 +31,11 @@ const SearchBar = ({ searchTerm, setSearchTerm, placeholder = 'Search animals, b
           <X size={18} aria-hidden="true" />
         </button>
       )}
-    </div>
+      <button type="submit" className="search-submit" aria-label="Search listings">
+        <Search size={18} aria-hidden="true" />
+        <span>Search</span>
+      </button>
+    </form>
   )
 }
 

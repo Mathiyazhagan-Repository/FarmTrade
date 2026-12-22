@@ -1,6 +1,12 @@
 import express from 'express'
 import animalsroutes from './Routes/animalsRoutes.js'
 import authRoutes from './Routes/authRoutes.js'
+import categoriesRoutes from './Routes/categoriesRoutes.js'
+import sellersRoutes from './Routes/sellersRoutes.js'
+import inquiriesRoutes from './Routes/inquiriesRoutes.js'
+import testimonialsRoutes from './Routes/testimonialsRoutes.js'
+import sellerAccountRoutes from './Routes/sellerAccountRoutes.js'
+import userRoutes from './Routes/userRoutes.js'
 import cors from 'cors'
 import path from 'path'
 const app = express();
@@ -18,6 +24,12 @@ app.get('/',(req,res)=>{
 })
 app.use('/animals', animalsroutes)
 app.use('/api/auth', authRoutes)
+app.use('/api/users', userRoutes)
+app.use('/api/categories', categoriesRoutes)
+app.use('/api/sellers', sellersRoutes)
+app.use('/api/seller', sellerAccountRoutes)
+app.use('/api/inquiries', inquiriesRoutes)
+app.use('/api/testimonials', testimonialsRoutes)
 
 app.use('/uploads', express.static(path.join(process.cwd(),'uploads')));
 

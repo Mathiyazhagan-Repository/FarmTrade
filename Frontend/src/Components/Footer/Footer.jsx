@@ -11,18 +11,22 @@ const Footer = () => (
         </Link>
         <p>A simpler way for livestock buyers and farmers to find one another.</p>
       </div>
-      <div className="footer-section" id="about">
+      <div className="footer-section">
         <h2>About</h2>
         <p>FarmTrade brings livestock listings and local discovery together in one marketplace.</p>
+        <Link to="/about">How FarmTrade works</Link>
       </div>
-      <div className="footer-section" id="contact">
+      <div className="footer-section">
         <h2>Contact</h2>
-        <p>Support contact details will be added when a support channel is available.</p>
+        <p>Send a message to the FarmTrade review team.</p>
+        <Link to="/contact">Contact FarmTrade</Link>
       </div>
       <div className="footer-links">
         <h2>Explore</h2>
         <Link to="/">Home</Link>
         <Link to="/browse">Browse livestock</Link>
+        <Link to="/sellers">Meet the sellers</Link>
+        <Link to="/faq">Frequently asked questions</Link>
         <Link to="/register">Create an account</Link>
       </div>
     </div>

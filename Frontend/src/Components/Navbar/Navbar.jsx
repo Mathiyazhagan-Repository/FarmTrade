@@ -22,6 +22,7 @@ import { clearSession, getSession, getSessionExpiration } from '../../Services/a
 const buyerLinks = [
   { label: 'Dashboard', to: '/dashboard', Icon: LayoutDashboard },
   { label: 'Favorites', to: '/favorites', Icon: Heart },
+  { label: 'Change password', to: '/account/security', Icon: Settings },
   { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
   { label: 'Cart', Icon: ShoppingBag, soon: true },
   { label: 'My orders', Icon: Package, soon: true },
@@ -42,10 +43,11 @@ const adminLinks = [
   { label: 'Listings', to: '/dashboard#dashboard-listings-heading', Icon: Package, anchor: true },
   { label: 'Seller applications', to: '/seller-applications', Icon: Store },
   { label: 'Users', Icon: Users, soon: true },
-  { label: 'Sellers', Icon: Store, soon: true },
+  { label: 'Sellers', to: '/admin/sellers', Icon: Store },
   { label: 'Orders', Icon: ShoppingBag, soon: true },
-  { label: 'Categories', Icon: Package, soon: true },
-  { label: 'Reports', Icon: ArrowUpRight, soon: true },
+  { label: 'Categories', to: '/admin/categories', Icon: Package },
+  { label: 'Marketplace inbox', to: '/admin/inbox', Icon: MessageCircle },
+  { label: 'Customer stories', to: '/admin/testimonials', Icon: Wheat },
   { label: 'Settings', Icon: Settings, soon: true },
 ]
 
@@ -89,6 +91,7 @@ const Navbar = ({ favorites = [] }) => {
   const name = session?.name
   const role = session?.role || 'user'
   const workspaceItems = role === 'admin' ? adminLinks : role === 'seller' ? sellerLinks : buyerLinks
+  const profilePath = role === 'user' ? '/account' : '/profile'
 
   useEffect(() => {
     const refreshSession = () => setSession(getSession())
@@ -150,8 +153,8 @@ const Navbar = ({ favorites = [] }) => {
           <NavLink to="/" end className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`}>Home</NavLink>
           <NavLink to="/browse" className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`}>Browse livestock</NavLink>
           <Link className="primary-nav-link" to="/#categories">Categories</Link>
-          <Link className="primary-nav-link" to="/#about">About</Link>
-          <Link className="primary-nav-link" to="/#contact">Contact</Link>
+          <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/about">About</NavLink>
+          <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/contact">Contact</NavLink>
         </nav>
 
         <div className="header-actions">
@@ -181,7 +184,7 @@ const Navbar = ({ favorites = [] }) => {
                 <div className="workspace-popover">
                   <p className="workspace-caption">{role === 'admin' ? 'Administrator' : role === 'seller' ? 'Seller workspace' : 'Buyer account'}</p>
                   <WorkspaceLinks items={workspaceItems} />
-                  <Link to="/profile" className="workspace-link">
+                  <Link to={profilePath} className="workspace-link">
                     <UserRound size={17} aria-hidden="true" />
                     <span>Profile</span>
                   </Link>
@@ -217,15 +220,16 @@ const Navbar = ({ favorites = [] }) => {
             <NavLink to="/" end className={({ isActive }) => `mobile-nav-link${isActive ? ' is-active' : ''}`} onClick={closeMenu}>Home</NavLink>
             <NavLink to="/browse" className={({ isActive }) => `mobile-nav-link${isActive ? ' is-active' : ''}`} onClick={closeMenu}>Browse livestock</NavLink>
             <Link to="/#categories" className="mobile-nav-link" onClick={closeMenu}>Categories</Link>
-            <Link to="/#about" className="mobile-nav-link" onClick={closeMenu}>About</Link>
-            <Link to="/#contact" className="mobile-nav-link" onClick={closeMenu}>Contact</Link>
+            <NavLink to="/about" className={({ isActive }) => `mobile-nav-link${isActive ? ' is-active' : ''}`} onClick={closeMenu}>About</NavLink>
+            <NavLink to="/contact" className={({ isActive }) => `mobile-nav-link${isActive ? ' is-active' : ''}`} onClick={closeMenu}>Contact</NavLink>
+            <NavLink to="/faq" className={({ isActive }) => `mobile-nav-link${isActive ? ' is-active' : ''}`} onClick={closeMenu}>FAQ</NavLink>
           </div>
 
           {token ? (
             <div className="mobile-workspace">
               <p className="workspace-caption">{role === 'admin' ? 'Administrator' : role === 'seller' ? 'Seller workspace' : 'Buyer account'}</p>
               <WorkspaceLinks items={workspaceItems} onNavigate={closeMenu} />
-              <NavLink to="/profile" className="workspace-link" onClick={closeMenu}>
+              <NavLink to={profilePath} className="workspace-link" onClick={closeMenu}>
                 <UserRound size={17} aria-hidden="true" />
                 <span>Profile</span>
               </NavLink>

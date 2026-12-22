@@ -4,8 +4,9 @@ import api from '../../Services/api'
 import Button from '../../Components/UI/Button'
 import FormField from '../../Components/UI/FormField'
 import { ErrorState } from '../../Components/UI/Feedback'
+import PasswordChangeForm from '../../Components/Auth/PasswordChangeForm'
 import { updateSessionUser } from '../../Services/authSession'
-import { isStrongPassword, normalizePhone } from '../../Utils/authValidation'
+import { normalizePhone } from '../../Utils/authValidation'
 
 const Profile = () => {
   const [user, setUser] = useState(null)
@@ -13,12 +14,9 @@ const Profile = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editMode, setEditMode] = useState(false)
-  const [showPasswordForm, setShowPasswordForm] = useState(false)
-  const [passwordData, setPasswordData] = useState({ currentPassword: '', newPassword: '' })
   const [avatarFile, setAvatarFile] = useState(null)
   const [avatarPreview, setAvatarPreview] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
-  const [savingPassword, setSavingPassword] = useState(false)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [notice, setNotice] = useState('')
 
@@ -106,36 +104,6 @@ const Profile = () => {
     }
   }
 
-  const handlePasswordChange = (event) => {
-    const { name, value } = event.target
-    setPasswordData((currentData) => ({ ...currentData, [name]: value }))
-  }
-
-  const handleChangePassword = async (event) => {
-    event.preventDefault()
-    if (!isStrongPassword(passwordData.newPassword)) {
-      setError('Use at least 8 characters, including one letter and one number.')
-      return
-    }
-    if (passwordData.currentPassword === passwordData.newPassword) {
-      setError('Choose a new password different from your current one.')
-      return
-    }
-
-    try {
-      setSavingPassword(true)
-      setError('')
-      await api.put('/api/auth/change-password', passwordData)
-      setPasswordData({ currentPassword: '', newPassword: '' })
-      setShowPasswordForm(false)
-      setNotice('Password changed. Other active sessions have been signed out.')
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to change your password.')
-    } finally {
-      setSavingPassword(false)
-    }
-  }
-
   if (loading) {
     return <div className="page-shell"><p role="status">Loading profile…</p></div>
   }
@@ -212,26 +180,8 @@ const Profile = () => {
         </div>
       </section>
 
-      <div className="profile-security">
-        {!showPasswordForm ? (
-          <Button variant="secondary" onClick={() => setShowPasswordForm(true)}>Change password</Button>
-        ) : (
-          <form className="profile-password-form" onSubmit={handleChangePassword}>
-            <h2>Change password</h2>
-            <FormField id="currentPassword" label="Current password">
-              <input className="form-control" id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" value={passwordData.currentPassword} onChange={handlePasswordChange} required />
-            </FormField>
-            <FormField id="newPassword" label="New password" hint="Use at least 8 characters, including one letter and one number.">
-              <input className="form-control" id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={8} maxLength={72} value={passwordData.newPassword} onChange={handlePasswordChange} required />
-            </FormField>
-            <div className="profile-actions">
-              <Button type="submit" disabled={savingPassword}>{savingPassword ? 'Saving…' : 'Save password'}</Button>
-              <Button type="button" variant="secondary" onClick={() => setShowPasswordForm(false)}>Cancel</Button>
-            </div>
-          </form>
-        )}
-        <Link to="/" className="back-link">Back to marketplace</Link>
-      </div>
+      <PasswordChangeForm />
+      <Link to="/" className="back-link">Back to marketplace</Link>
     </section>
   )
 }

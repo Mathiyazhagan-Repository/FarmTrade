@@ -39,7 +39,12 @@ const Login = () => {
       }
 
       saveSession(response.data.data, response.data.token)
-      navigate('/', { replace: true })
+      const intendedRole = location.state?.intendedRole
+      if (intendedRole === 'seller' && response.data.data.role === 'user') {
+        navigate('/seller-onboarding', { replace: true })
+      } else {
+        navigate('/', { replace: true })
+      }
     } catch (requestError) {
       const responseMessage = requestError.response?.data?.message
       const networkMessage = requestError.request
@@ -96,6 +101,7 @@ const Login = () => {
               </button>
             </div>
           </FormField>
+          <Link className="auth-forgot-link" to="/forgot-password">Forgot password?</Link>
           {error && <p className="auth-error" role="alert">{error}</p>}
           <Button type="submit" className="auth-submit" disabled={submitting}>
             {submitting ? 'Signing in…' : 'Sign in'}

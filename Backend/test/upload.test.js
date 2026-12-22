@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
-import { uploadImage } from "../Middlware/uploadMiddleware.js";
+import { uploadImage, uploadListingImages } from "../Middlware/uploadMiddleware.js";
 
 const originalDirectory = process.cwd();
 const testDirectory = await mkdtemp(path.join(tmpdir(), "farmtrade-upload-test-"));
@@ -21,6 +21,12 @@ app.post("/avatar", uploadImage("image"), async (req, res) => {
         filename: req.file.filename,
         signature: storedFile.subarray(0, 8).toString("hex")
     });
+});
+
+app.post("/listing", uploadListingImages, async (req, res) => {
+    const files = [...(req.files.image || []), ...(req.files.images || [])];
+    for (const file of files) await unlink(file.path);
+    res.status(201).json({ count: files.length });
 });
 
 before(async () => {
@@ -47,14 +53,56 @@ const postImage = async (content, type, filename = "avatar.png") => {
     return fetch(`${baseUrl}/avatar`, { method: "POST", body: form });
 };
 
+const postListingImages = async (files) => {
+    const form = new FormData();
+    for (const { field, content, type } of files) {
+        form.append(field, new Blob([content], { type }), "listing.png");
+    }
+    return fetch(`${baseUrl}/listing`, { method: "POST", body: form });
+};
+
+const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
 test("accepts supported image signatures and generates a safe filename", async () => {
-    const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const response = await postImage(pngSignature, "image/png");
     const body = await response.json();
 
     assert.equal(response.status, 201);
     assert.match(body.filename, /^[0-9a-f-]{36}\.png$/);
     assert.equal(body.signature, pngSignature.toString("hex"));
+    assert.deepEqual(await readdir(uploadDirectory), []);
+});
+
+test("accepts multiple listing photos and removes every file when any signature is invalid", async () => {
+    const validResponse = await postListingImages([
+        { field: "images", content: pngSignature, type: "image/png" },
+        { field: "images", content: pngSignature, type: "image/png" }
+    ]);
+    assert.equal(validResponse.status, 201);
+    assert.deepEqual(await validResponse.json(), { count: 2 });
+    assert.deepEqual(await readdir(uploadDirectory), []);
+
+    const invalidResponse = await postListingImages([
+        { field: "images", content: pngSignature, type: "image/png" },
+        { field: "images", content: Buffer.from("not an image"), type: "image/png" }
+    ]);
+    assert.equal(invalidResponse.status, 400);
+    assert.match((await invalidResponse.json()).message, /not a supported image/i);
+    assert.deepEqual(await readdir(uploadDirectory), []);
+});
+
+test("limits listings to five photos", async () => {
+    const response = await postListingImages([
+        { field: "image", content: pngSignature, type: "image/png" },
+        ...Array.from({ length: 5 }, () => ({
+            field: "images",
+            content: pngSignature,
+            type: "image/png"
+        }))
+    ]);
+
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).message, /no more than five/i);
     assert.deepEqual(await readdir(uploadDirectory), []);
 });
 

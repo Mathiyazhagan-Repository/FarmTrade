@@ -1,22 +1,23 @@
 import { BadgeCheck, MapPin, Store } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
-const SellerCard = ({ name, location, rating, listingCount, verified = false, onViewStore }) => (
+const SellerCard = ({ id, name, image, location, rating, listingCount, approved = false }) => (
   <article className="seller-card">
-    <div className="seller-avatar" aria-hidden="true"><Store size={23} /></div>
-    <div className="seller-details">
-      <h3>{name}</h3>
-      {verified && <span className="seller-verified"><BadgeCheck size={15} aria-hidden="true" /> Verified seller</span>}
-      {location && <p><MapPin size={15} aria-hidden="true" />{location}</p>}
-      {(rating !== undefined || listingCount !== undefined) && (
-        <div className="seller-stats">
-          {rating !== undefined && <span>Rating {rating}</span>}
-          {listingCount !== undefined && <span>{listingCount} listings</span>}
-        </div>
-      )}
-    </div>
-    {onViewStore && (
-      <button type="button" className="text-link" onClick={onViewStore}>View store</button>
+    {image ? (
+      <img className="seller-avatar-image" src={image} alt="" loading="lazy" />
+    ) : (
+      <div className="seller-avatar" aria-hidden="true"><Store size={23} /></div>
     )}
+    <div className="seller-details">
+      <h3>{id ? <Link to={`/sellers/${id}`}>{name}</Link> : name}</h3>
+      {approved && <span className="seller-verified"><BadgeCheck size={15} aria-hidden="true" /> FarmTrade seller</span>}
+      {location && <p><MapPin size={15} aria-hidden="true" />{location}</p>}
+      <div className="seller-stats">
+        <span>{typeof rating === 'number' ? `Rating ${rating.toFixed(1)}` : 'No ratings yet'}</span>
+        {listingCount !== undefined && <span>{listingCount} listings</span>}
+      </div>
+    </div>
+    {id && <Link to={`/sellers/${id}`} className="text-link">View profile</Link>}
   </article>
 )
 

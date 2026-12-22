@@ -41,6 +41,78 @@ const upload = multer({
   }
 });
 
+const removeUploadedFiles = async (files) => {
+  const cleanupErrors = [];
+  for (const file of files) {
+  try {
+    await unlink(file.path);
+  } catch (error) {
+    if (error.code !== "ENOENT") cleanupErrors.push(error);
+  }
+  }
+  return cleanupErrors[0];
+};
+
+const getUploadedFiles = (req) => [
+  ...(req.files?.image || []),
+  ...(req.files?.images || [])
+];
+
+export const uploadListingImages = (req, res, next) => {
+  upload.fields([
+  { name: "image", maxCount: 1 },
+  { name: "images", maxCount: 5 }
+  ])(req, res, async (error) => {
+  if (error) {
+    const status = error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE"
+      ? 413
+      : 400;
+    res.status(status).json({
+      success: false,
+      message: error.message || "The listing photos could not be uploaded."
+    });
+    return;
+  }
+
+  const files = getUploadedFiles(req);
+  if (files.length > 5) {
+    const cleanupError = await removeUploadedFiles(files);
+    if (cleanupError) {
+      next(cleanupError);
+      return;
+    }
+    res.status(400).json({
+      success: false,
+      message: "Upload no more than five listing photos."
+    });
+    return;
+  }
+
+  for (const file of files) {
+    try {
+      if (await matchesImageSignature(file)) continue;
+    } catch (validationError) {
+      const cleanupError = await removeUploadedFiles(files);
+      next(cleanupError || validationError);
+      return;
+    }
+
+    const cleanupError = await removeUploadedFiles(files);
+    if (cleanupError) {
+      next(cleanupError);
+      return;
+    }
+    res.status(400).json({
+      success: false,
+      message: "One of the uploaded files is not a supported image."
+    });
+    return;
+  }
+
+  next();
+  });
+};
+
 export const uploadImage = (fieldName) => (req, res, next) => {
   upload.single(fieldName)(req, res, async (error) => {
     if (!error) {

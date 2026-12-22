@@ -13,7 +13,7 @@ const ImageGallery = ({ images = [], title }) => {
 
   return (
     <div className="image-gallery">
-      <img className="gallery-main-image" src={activeImage} alt={title} />
+      <img className="gallery-main-image" src={activeImage} alt={title} width="960" height="640" />
       {images.length > 1 && (
         <div className="gallery-thumbnails" aria-label={`${title} photos`}>
           {images.map((image, index) => (
@@ -25,7 +25,7 @@ const ImageGallery = ({ images = [], title }) => {
               aria-label={`Show photo ${index + 1}`}
               aria-pressed={image === activeImage}
             >
-              <img src={image} alt="" />
+              <img src={image} alt="" width="96" height="72" loading="lazy" />
             </button>
           ))}
         </div>

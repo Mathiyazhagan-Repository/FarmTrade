@@ -7,7 +7,9 @@ const Pagination = ({ page, pageSize, total, onPageChange }) => {
 
   const firstItem = (page - 1) * pageSize + 1
   const lastItem = Math.min(page * pageSize, total)
-  const pages = Array.from({ length: pageCount }, (_, index) => index + 1)
+  const startPage = Math.max(1, page - 2)
+  const endPage = Math.min(pageCount, page + 2)
+  const pages = Array.from({ length: endPage - startPage + 1 }, (_, index) => startPage + index)
 
   return (
     <nav className="pagination" aria-label="Listing pages">
@@ -22,6 +24,7 @@ const Pagination = ({ page, pageSize, total, onPageChange }) => {
         >
           <ChevronLeft size={17} aria-hidden="true" />
         </Button>
+        {startPage > 1 && <span className="pagination-ellipsis" aria-hidden="true">…</span>}
         {pages.map((pageNumber) => (
           <button
             type="button"
@@ -34,6 +37,7 @@ const Pagination = ({ page, pageSize, total, onPageChange }) => {
             {pageNumber}
           </button>
         ))}
+        {endPage < pageCount && <span className="pagination-ellipsis" aria-hidden="true">…</span>}
         <Button
           variant="secondary"
           className="pagination-arrow"
