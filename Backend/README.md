@@ -39,3 +39,35 @@ These authenticated routes are limited to regular user accounts. The backend der
 - `POST /api/users/me/deactivate` deactivates the signed-in account after password confirmation and revokes its sessions.
 
 Email changes remain unavailable because email verification is not configured. Deactivation retains the account and its data; contact FarmTrade support to restore access.
+
+## Seller profile management
+
+Seller profile routes require an authenticated active seller. The backend derives the seller identity from the verified session and never accepts an owner ID from the client.
+
+- `GET /api/seller/profile` retrieves the signed-in seller's personal and business profile.
+- `PUT /api/seller/profile` updates the seller's name and phone. Email changes remain unavailable until email verification is supported.
+- `PUT /api/seller/profile/image` accepts an `image` multipart field.
+- `PUT /api/seller/business` updates business details.
+- `PUT /api/seller/location` updates farm address and location details.
+- `POST /api/seller/business/images` accepts up to five `images` multipart files.
+- `DELETE /api/seller/business/images` removes an owned image using `{ "imagePath": "/uploads/<filename>" }`.
+
+Image uploads accept JPEG, PNG, WebP, or GIF files up to 5 MB each. Changes to approved business identity and location details remain pending until an administrator reviews them; existing approved values stay in use in the meantime. Farm description, livestock specializations, and experience can be updated directly. Older active sellers can complete missing profile fields from their approved account details without losing seller access; newly supplied sensitive details still require review.
+
+## Homepage marketplace data
+
+The public homepage uses live marketplace data and does not rely on sample listings.
+
+- `GET /animals/featured` returns available public listings selected by FarmTrade staff.
+- `GET /animals/popular` ranks available public listings by unique buyers who sent a
+  request in the past 90 days. The endpoint accepts the standard marketplace filters,
+  page, and limit parameters.
+- `GET /animals/locations` returns the most-listed locations from available public
+  listings. It accepts a `limit` from 1 to 12.
+- `GET /animals?sort=newest` returns recently added public listings.
+- `GET /animals/recommended` returns available listings ordered by staff selection
+  and recency. Category and location filters support basic recommendations.
+- `GET /api/categories` returns active livestock categories.
+
+Popular listings require buyer-request data. The homepage shows an explanatory empty
+state until buyers have sent requests in the 90-day window.

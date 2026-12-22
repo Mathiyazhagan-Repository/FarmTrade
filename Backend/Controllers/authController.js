@@ -505,10 +505,69 @@ export const submitSellerApplication = async (req, res) => {
 
 export const getSellerApplications = async (req, res) => {
     try {
-        const applications = await User.find({ "sellerApplication.status": "pending" })
-            .select("name email phone sellerApplication")
-            .sort({ "sellerApplication.submittedAt": 1 })
-            .lean();
+        const [legacyApplications, sellerProfiles] = await Promise.all([
+            User.find({ "sellerApplication.status": "pending" })
+                .select("name email phone sellerApplication")
+                .sort({ "sellerApplication.submittedAt": 1 })
+                .lean(),
+            SellerProfile.find({
+                $or: [
+                    { status: "pending_verification" },
+                    { businessReviewStatus: "pending" }
+                ]
+            })
+                .populate("userId", "name email phone sellerApplication")
+                .sort({ submittedAt: 1, businessReviewSubmittedAt: 1 })
+                .lean()
+        ]);
+        const legacyIds = new Set(legacyApplications.map((application) => application._id.toString()));
+        const profileApplications = sellerProfiles
+            .filter((profile) => profile.userId && !legacyIds.has(profile.userId._id.toString()))
+            .map((profile) => {
+                const isBusinessUpdate = profile.businessReviewStatus === "pending";
+                const details = isBusinessUpdate
+                    ? { ...profile, ...(profile.pendingBusinessChanges || {}) }
+                    : profile;
+                const user = profile.userId;
+                return {
+                    _id: user._id,
+                    name: user.name,
+                    email: user.email,
+                    phone: user.phone,
+                    reviewType: isBusinessUpdate ? "business_update" : "onboarding",
+                    sellerProfileId: profile._id,
+                    sellerApplication: {
+                        businessName: details.businessName,
+                        phone: details.businessPhone,
+                        location: [details.locality, details.district, details.state].filter(Boolean).join(", "),
+                        address: details.farmAddress,
+                        description: details.description || "",
+                        submittedAt: isBusinessUpdate
+                            ? profile.businessReviewSubmittedAt
+                            : profile.submittedAt
+                    },
+                    currentBusiness: isBusinessUpdate
+                        ? {
+                            businessName: profile.businessName,
+                            phone: profile.businessPhone,
+                            location: [profile.locality, profile.district, profile.state]
+                                .filter(Boolean)
+                                .join(", "),
+                            address: profile.farmAddress
+                        }
+                        : null
+                };
+            });
+        const applications = [
+            ...legacyApplications.map((application) => ({
+                ...application,
+                reviewType: "onboarding"
+            })),
+            ...profileApplications
+        ].sort((first, second) =>
+            new Date(first.sellerApplication.submittedAt || 0) -
+            new Date(second.sellerApplication.submittedAt || 0)
+        );
 
         return res.status(200).json({
             success: true,
@@ -538,16 +597,110 @@ export const reviewSellerApplication = async (req, res) => {
                 message: "Account not found."
             });
         }
+
+        const approved = decision === "approve";
+        const now = new Date();
+        const sellerProfile = user.sellerApplication?.status === "pending"
+            ? null
+            : await SellerProfile.findOne({ userId: user._id });
+        if (sellerProfile?.businessReviewStatus === "pending" &&
+            sellerProfile.pendingBusinessChanges) {
+            if (approved) {
+                const pending = sellerProfile.pendingBusinessChanges.toObject
+                    ? sellerProfile.pendingBusinessChanges.toObject()
+                    : sellerProfile.pendingBusinessChanges;
+                for (const field of [
+                    "businessName",
+                    "sellerType",
+                    "farmAddress",
+                    "locality",
+                    "district",
+                    "state",
+                    "pinCode",
+                    "businessPhone"
+                ]) {
+                    if (pending[field] !== undefined) sellerProfile[field] = pending[field];
+                }
+                user.sellerApplication = {
+                    ...(user.sellerApplication?.toObject
+                        ? user.sellerApplication.toObject()
+                        : user.sellerApplication || {}),
+                    businessName: sellerProfile.businessName,
+                    phone: sellerProfile.businessPhone,
+                    location: [
+                        sellerProfile.locality,
+                        sellerProfile.district,
+                        sellerProfile.state
+                    ].filter(Boolean).join(", "),
+                    address: sellerProfile.farmAddress,
+                    description: sellerProfile.description || "",
+                    status: "approved"
+                };
+            }
+            sellerProfile.pendingBusinessChanges = null;
+            sellerProfile.businessReviewStatus = approved ? "approved" : "rejected";
+            sellerProfile.businessReviewReviewedAt = now;
+            sellerProfile.businessReviewReviewedBy = req.user.id;
+            await sellerProfile.save();
+            if (approved) await user.save();
+
+            return res.status(200).json({
+                success: true,
+                message: approved
+                    ? "Business changes approved and published."
+                    : "Business changes rejected. The approved details remain in use.",
+                data: {
+                    id: user._id,
+                    role: user.role,
+                    sellerProfile
+                }
+            });
+        }
+
+        if (sellerProfile?.status === "pending_verification") {
+            sellerProfile.status = approved ? "active" : "rejected";
+            sellerProfile.reviewedAt = now;
+            sellerProfile.reviewedBy = req.user.id;
+            if (approved) {
+                user.sellerApplication = {
+                    businessName: sellerProfile.businessName,
+                    phone: sellerProfile.businessPhone,
+                    location: [
+                        sellerProfile.locality,
+                        sellerProfile.district,
+                        sellerProfile.state
+                    ].filter(Boolean).join(", "),
+                    address: sellerProfile.farmAddress,
+                    description: sellerProfile.description || "",
+                    status: "approved",
+                    submittedAt: sellerProfile.submittedAt,
+                    reviewedAt: now,
+                    reviewedBy: req.user.id
+                };
+                user.role = "seller";
+                await user.save();
+            }
+            await sellerProfile.save();
+
+            return res.status(200).json({
+                success: true,
+                message: approved ? "Seller profile approved." : "Seller profile rejected.",
+                data: {
+                    id: user._id,
+                    role: user.role,
+                    sellerProfile
+                }
+            });
+        }
+
         if (user.sellerApplication?.status !== "pending") {
             return res.status(409).json({
                 success: false,
                 message: "This seller application is no longer awaiting review."
             });
         }
-
-        const approved = decision === "approve";
         user.sellerApplication.status = approved ? "approved" : "rejected";
-        user.sellerApplication.reviewedAt = new Date();
+        user.sellerApplication.reviewedAt = now;
         user.sellerApplication.reviewedBy = req.user.id;
         if (approved) user.role = "seller";
         await user.save();

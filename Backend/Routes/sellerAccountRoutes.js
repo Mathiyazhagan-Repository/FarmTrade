@@ -6,11 +6,28 @@ import {
     updateSellerAccount
 } from "../Controllers/sellerOnboardingController.js";
 import { getSellerDashboard } from "../Controllers/sellerDashboardController.js";
+import {
+    addSellerBusinessImages,
+    getSellerProfile,
+    removeSellerBusinessImage,
+    updateSellerBusiness,
+    updateSellerLocation,
+    updateSellerProfile
+} from "../Controllers/sellerProfileController.js";
+import { updateProfileImage } from "../Controllers/authController.js";
 import { authorize, protect } from "../Middlware/authMiddleware.js";
+import { uploadImage, uploadListingImages } from "../Middlware/uploadMiddleware.js";
 
 const router = express.Router();
 
 router.get("/dashboard", protect, authorize("seller"), getSellerDashboard);
+router.get("/profile", protect, authorize("seller"), getSellerProfile);
+router.put("/profile", protect, authorize("seller"), updateSellerProfile);
+router.put("/profile/image", protect, authorize("seller"), uploadImage("image"), updateProfileImage);
+router.put("/business", protect, authorize("seller"), updateSellerBusiness);
+router.put("/location", protect, authorize("seller"), updateSellerLocation);
+router.post("/business/images", protect, authorize("seller"), uploadListingImages, addSellerBusinessImages);
+router.delete("/business/images", protect, authorize("seller"), removeSellerBusinessImage);
 router.post("/onboarding", protect, createSellerOnboarding);
 router.get("/me", protect, getSellerAccount);
 router.put("/me", protect, updateSellerAccount);

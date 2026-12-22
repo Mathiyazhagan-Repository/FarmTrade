@@ -227,6 +227,36 @@ test("rejected profiles can be resubmitted without client-controlled activation"
     assert.equal(profile.reviewedAt, null);
 });
 
+test("legacy active sellers keep access while newly submitted business details wait for review", async () => {
+    const user = {
+        role: "seller",
+        sellerApplication: {
+            status: "approved",
+            businessName: "Green Acre Farm",
+            phone: "+919876543210",
+            location: "Attur",
+            address: "12 River Road",
+            description: "Family livestock farm"
+        }
+    };
+    replaceMethod(User, "findById", () => selected(user));
+    replaceMethod(SellerProfile, "findOne", async () => null);
+    replaceMethod(SellerProfile.prototype, "save", async function save() { return this; });
+
+    const res = response();
+    await updateSellerAccount({
+        user: { id: userId, role: "seller" },
+        body: sellerInput
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.data.status, "active");
+    assert.equal(res.body.data.sellerProfile.businessName, "Green Acre Farm");
+    assert.equal(res.body.data.sellerProfile.pendingBusinessChanges.district, "Salem");
+    assert.equal(res.body.data.sellerProfile.pendingBusinessChanges.state, "Tamil Nadu");
+    assert.equal(res.body.data.sellerProfile.pendingBusinessChanges.pinCode, "636102");
+});
+
 test("seller authorization denies buyers and non-active seller profiles", async () => {
     const res = response();
     let nextCalled = false;

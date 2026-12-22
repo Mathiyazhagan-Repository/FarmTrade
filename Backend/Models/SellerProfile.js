@@ -36,21 +36,18 @@ const sellerProfileSchema = new mongoose.Schema(
         },
         district: {
             type: String,
-            required: true,
             trim: true,
             minlength: 2,
             maxlength: 80
         },
         state: {
             type: String,
-            required: true,
             trim: true,
             minlength: 2,
             maxlength: 80
         },
         pinCode: {
             type: String,
-            required: true,
             match: /^[1-9]\d{5}$/
         },
         businessPhone: {
@@ -67,6 +64,39 @@ const sellerProfileSchema = new mongoose.Schema(
         livestockSpecializations: {
             type: [String],
             default: []
+        },
+        businessImages: {
+            type: [String],
+            default: []
+        },
+        pendingBusinessChanges: {
+            businessName: { type: String, trim: true, minlength: 2, maxlength: 100 },
+            sellerType: { type: String, enum: ["individual", "farm", "business", "cooperative"] },
+            farmAddress: { type: String, trim: true, minlength: 5, maxlength: 300 },
+            locality: { type: String, trim: true, minlength: 2, maxlength: 100 },
+            district: { type: String, trim: true, minlength: 2, maxlength: 80 },
+            state: { type: String, trim: true, minlength: 2, maxlength: 80 },
+            pinCode: { type: String, match: /^[1-9]\d{5}$/ },
+            businessPhone: { type: String, match: /^\+91[6-9]\d{9}$/ },
+            submittedAt: Date
+        },
+        businessReviewStatus: {
+            type: String,
+            enum: ["not_submitted", "pending", "approved", "rejected"],
+            default: "not_submitted"
+        },
+        businessReviewSubmittedAt: {
+            type: Date,
+            default: null
+        },
+        businessReviewReviewedAt: {
+            type: Date,
+            default: null
+        },
+        businessReviewReviewedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
         },
         yearsExperience: {
             type: Number,
@@ -87,6 +117,11 @@ const sellerProfileSchema = new mongoose.Schema(
         },
         reviewedAt: {
             type: Date,
+            default: null
+        },
+        reviewedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
             default: null
         }
     },

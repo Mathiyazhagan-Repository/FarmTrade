@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import AuthSession from "../Models/AuthSession.js";
 import PasswordResetToken from "../Models/PasswordResetToken.js";
+import SellerProfile from "../Models/SellerProfile.js";
 import User from "../Models/User.js";
 import {
     changePassword,
@@ -468,4 +469,46 @@ test("admin approval is required before a seller role is assigned", async () => 
     assert.equal(user.role, "seller");
     assert.equal(user.sellerApplication.status, "approved");
     assert.equal(user.sellerApplication.reviewedBy, "admin-1");
+});
+
+test("admin approval applies staged seller business changes without changing seller access", async () => {
+    const user = {
+        _id: "seller-7",
+        role: "seller",
+        sellerApplication: { status: "approved", businessName: "Green Acre Farm" },
+        save: async () => user
+    };
+    const sellerProfile = {
+        businessName: "Green Acre Farm",
+        businessPhone: "+919876543210",
+        farmAddress: "12 River Road",
+        locality: "Attur",
+        district: "Salem",
+        state: "Tamil Nadu",
+        pinCode: "636102",
+        status: "active",
+        businessReviewStatus: "pending",
+        pendingBusinessChanges: {
+            businessName: "New Green Acre",
+            pinCode: "636103"
+        },
+        save: async () => sellerProfile
+    };
+    replaceMethod(User, "findById", async () => user);
+    replaceMethod(SellerProfile, "findOne", async () => sellerProfile);
+
+    const response = makeResponse();
+    await reviewSellerApplication({
+        user: { id: "admin-1" },
+        params: { userId: "seller-7" },
+        body: { decision: "approve" }
+    }, response);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(user.role, "seller");
+    assert.equal(sellerProfile.status, "active");
+    assert.equal(sellerProfile.businessName, "New Green Acre");
+    assert.equal(sellerProfile.pinCode, "636103");
+    assert.equal(sellerProfile.pendingBusinessChanges, null);
+    assert.equal(user.sellerApplication.businessName, "New Green Acre");
 });

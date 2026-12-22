@@ -1,12 +1,13 @@
 import SellerProfile from "../Models/SellerProfile.js";
 import User from "../Models/User.js";
 import { normalizePhone } from "../Utils/userValidation.js";
+import { applySellerProfileChanges } from "../Utils/sellerProfileChanges.js";
 
 const sellerTypes = new Set(["individual", "farm", "business", "cooperative"]);
 const validationError = (res, message) =>
     res.status(400).json({ success: false, message });
 
-const normalizeSellerInput = (body = {}) => {
+export const normalizeSellerInput = (body = {}) => {
     const businessName = typeof body.businessName === "string" ? body.businessName.trim() : "";
     const sellerType = typeof body.sellerType === "string" ? body.sellerType : "";
     const farmAddress = typeof body.farmAddress === "string" ? body.farmAddress.trim() : "";
@@ -281,25 +282,56 @@ export const updateSellerAccount = async (req, res) => {
         }
 
         if (!sellerProfile) {
-            sellerProfile = new SellerProfile({
+            const approvedApplication = user.sellerApplication;
+            const legacyIsComplete = approvedApplication?.status === "approved" &&
+                typeof approvedApplication.businessName === "string" &&
+                approvedApplication.businessName.trim().length >= 2 &&
+                typeof approvedApplication.address === "string" &&
+                approvedApplication.address.trim().length >= 5 &&
+                typeof approvedApplication.location === "string" &&
+                approvedApplication.location.trim().length >= 2 &&
+                normalizePhone(approvedApplication.phone);
+            if (user.role === "seller" && !legacyIsComplete) {
+                return res.status(409).json({
+                    success: false,
+                    message: "Your older seller account needs support to set up a verified business profile."
+                });
+            }
+
+            sellerProfile = new SellerProfile(user.role === "seller"
+                ? {
+                    userId: req.user.id,
+                    businessName: approvedApplication.businessName.trim(),
+                    sellerType: "farm",
+                    farmAddress: approvedApplication.address.trim(),
+                    locality: approvedApplication.location.trim(),
+                    businessPhone: normalizePhone(approvedApplication.phone),
+                    description: approvedApplication.description || "",
+                    status: "active",
+                    submittedAt: approvedApplication.reviewedAt || approvedApplication.submittedAt || new Date()
+                }
+                : {
                 userId: req.user.id,
-                status: user.role === "seller" ? "active" : "pending_verification",
+                status: "pending_verification",
                 submittedAt: user.sellerApplication?.submittedAt || new Date()
-            });
+                });
         }
-        Object.assign(sellerProfile, parsed.data);
         if (sellerProfile.status === "rejected") {
             sellerProfile.status = "pending_verification";
             sellerProfile.submittedAt = new Date();
             sellerProfile.reviewedAt = null;
+            sellerProfile.reviewedBy = null;
         }
+        const { reviewRequired } = applySellerProfileChanges(sellerProfile, parsed.data);
         await sellerProfile.save();
 
         return res.status(200).json({
             success: true,
-            message: sellerProfile.status === "pending_verification"
-                ? "Seller details saved. Seller access remains unavailable until verification."
-                : "Seller profile updated.",
+            message: reviewRequired
+                ? "Sensitive business changes were sent for review. Your current approved details remain in use until a reviewer decides."
+                : sellerProfile.status === "pending_verification"
+                    ? "Seller details saved. Seller access remains unavailable until verification."
+                    : "Seller profile updated.",
             data: {
                 status: sellerProfile.status,
                 sellerProfile
