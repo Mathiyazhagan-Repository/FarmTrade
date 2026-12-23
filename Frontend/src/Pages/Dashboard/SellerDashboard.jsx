@@ -45,6 +45,11 @@ const listingStatus = (listing) => {
 const activityStatus = (status) => ({
   new: 'New',
   in_review: 'In review',
+  pending: 'Pending',
+  responded: 'Responded',
+  accepted: 'Accepted',
+  rejected: 'Rejected',
+  cancelled: 'Cancelled',
   closed: 'Closed',
 }[status] || 'Updated')
 
@@ -74,7 +79,7 @@ const metricCards = [
   { key: 'pendingListings', label: 'Pending review', Icon: Clock3, tone: 'wheat' },
   { key: 'soldListings', label: 'Sold livestock', Icon: PackageCheck, tone: 'clay' },
   { key: 'totalEnquiries', label: 'Total enquiries', Icon: MessageSquareText, tone: 'leaf', hint: 'Messages and purchase requests' },
-  { key: 'pendingPurchaseRequests', label: 'Pending purchase requests', Icon: ClipboardList, tone: 'wheat' },
+  { key: 'pendingPurchaseRequests', label: 'Pending enquiries', Icon: ClipboardList, tone: 'wheat' },
 ]
 
 const MetricCard = ({ metric, value }) => (
@@ -329,7 +334,7 @@ const SellerDashboard = () => {
                             <strong>{activity.buyerName || 'Buyer details unavailable'}</strong>
                             <time dateTime={activity.createdAt}>{shortDateFormat.format(new Date(activity.createdAt))}</time>
                           </div>
-                          <span>{activity.type === 'purchase_request' ? 'Purchase request' : 'Message'}{activity.listingTitle ? ` · ${activity.listingTitle}` : ''}</span>
+                          <span>                          {activity.type === 'purchase_request' ? 'Buyer enquiry' : 'Message'}{activity.listingTitle ? ` · ${activity.listingTitle}` : ''}</span>
                           <span className={`seller-buyer-status seller-buyer-status-${activity.status}`}>
                             {activityStatus(activity.status)}
                           </span>

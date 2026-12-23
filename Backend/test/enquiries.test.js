@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import Animal from "../Models/Animal.js";
+import PurchaseRequest from "../Models/PurchaseRequest.js";
+import {
+    cancelEnquiry,
+    createEnquiry,
+    getEnquiry,
+    getMyEnquiries,
+    updateSellerEnquiry
+} from "../Controllers/enquiryController.js";
+import { updateMarketplaceInboxStatus } from "../Controllers/inquiryController.js";
+
+const buyerId = "aaaaaaaaaaaaaaaaaaaaaaaa";
+const sellerId = "bbbbbbbbbbbbbbbbbbbbbbbb";
+const otherUserId = "cccccccccccccccccccccccc";
+const animalId = "dddddddddddddddddddddddd";
+const enquiryId = "eeeeeeeeeeeeeeeeeeeeeeee";
+const restoreMethods = [];
+
+const replaceMethod = (object, key, replacement) => {
+    const original = object[key];
+    object[key] = replacement;
+    restoreMethods.push(() => {
+        object[key] = original;
+    });
+};
+
+const response = () => ({
+    statusCode: 200,
+    body: null,
+    status(code) {
+        this.statusCode = code;
+        return this;
+    },
+    json(body) {
+        this.body = body;
+        return this;
+    }
+});
+
+const selectQuery = (value) => ({
+    select: async () => value
+});
+
+const populatedQuery = (value) => ({
+    populate() { return this; },
+    sort() { return this; },
+    then(resolve, reject) {
+        return Promise.resolve(value).then(resolve, reject);
+    }
+});
+
+afterEach(() => {
+    while (restoreMethods.length) restoreMethods.pop()();
+});
+
+test("open enquiries have a partial unique buyer-listing index", () => {
+    const uniqueIndex = PurchaseRequest.schema.indexes().find(([fields, options]) => (
+        fields.animal === 1 &&
+        fields.buyer === 1 &&
+        options.unique === true &&
+        options.partialFilterExpression.status.$in.includes("pending")
+    ));
+    assert.ok(uniqueIndex);
+    assert.ok(uniqueIndex[1].partialFilterExpression.status.$in.includes("responded"));
+    assert.ok(!uniqueIndex[1].partialFilterExpression.status.$in.includes("cancelled"));
+});
+
+test("creating an enquiry requires a public available listing and records the buyer status", async () => {
+    let listingFilter;
+    let duplicateFilter;
+    let created;
+    replaceMethod(Animal, "findOne", (filter) => {
+        listingFilter = filter;
+        return selectQuery({ _id: animalId, seller: sellerId });
+    });
+    replaceMethod(PurchaseRequest, "findOne", (filter) => {
+        duplicateFilter = filter;
+        return selectQuery(null);
+    });
+    replaceMethod(PurchaseRequest, "create", async (input) => {
+        created = { _id: enquiryId, ...input, createdAt: new Date(), updatedAt: new Date() };
+        return created;
+    });
+
+    const res = response();
+    await createEnquiry({
+        params: {},
+        body: { animalId, message: "Could you share the animal's vaccination history?" },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 201);
+    assert.equal(listingFilter.$and[0].availability, "available");
+    assert.deepEqual(duplicateFilter, {
+        animal: animalId,
+        buyer: buyerId,
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+    });
+    assert.equal(created.status, "pending");
+    assert.equal(created.reviewStatus, "new");
+    assert.equal(created.statusHistory[0].actor, buyerId);
+    assert.equal(created.statusHistory[0].actorRole, "buyer");
+    assert.equal(res.body.data.status, "pending");
+});
+
+test("duplicate submissions return a conflict and do not create another enquiry", async () => {
+    let createCalled = false;
+    replaceMethod(Animal, "findOne", () => selectQuery({ _id: animalId, seller: sellerId }));
+    replaceMethod(PurchaseRequest, "findOne", () => selectQuery({ _id: enquiryId }));
+    replaceMethod(PurchaseRequest, "create", async () => { createCalled = true; });
+
+    const res = response();
+    await createEnquiry({
+        params: {},
+        body: { animalId, message: "I would like to know more about this listing." },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /already have an open enquiry/i);
+    assert.equal(createCalled, false);
+});
+
+test("enquiries reject an owner's own listing and short new messages", async () => {
+    let listingLookups = 0;
+    replaceMethod(Animal, "findOne", () => {
+        listingLookups += 1;
+        return selectQuery({ _id: animalId, seller: buyerId });
+    });
+
+    const ownListingResponse = response();
+    await createEnquiry({
+        params: {},
+        body: { animalId, message: "I want to know more about this listing." },
+        user: { id: buyerId }
+    }, ownListingResponse);
+    assert.equal(ownListingResponse.statusCode, 403);
+
+    const shortMessageResponse = response();
+    await createEnquiry({
+        params: {},
+        body: { animalId, message: "Hi" },
+        user: { id: otherUserId }
+    }, shortMessageResponse);
+    assert.equal(shortMessageResponse.statusCode, 400);
+    assert.equal(listingLookups, 1);
+});
+
+test("buyer enquiry lists are scoped to the signed-in buyer", async () => {
+    let buyerFilter;
+    replaceMethod(PurchaseRequest, "find", (filter) => {
+        buyerFilter = filter;
+        return populatedQuery([{
+            _id: enquiryId,
+            animal: { _id: animalId, title: "Dairy cow" },
+            seller: { _id: sellerId, name: "Farm seller" },
+            buyer: buyerId,
+            status: "new",
+            createdAt: new Date(),
+            updatedAt: new Date()
+        }]);
+    });
+
+    const res = response();
+    await getMyEnquiries({ user: { id: buyerId } }, res);
+
+    assert.deepEqual(buyerFilter, { buyer: buyerId });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.data.length, 1);
+    assert.equal(res.body.data[0].status, "pending");
+    assert.equal(res.body.data[0].animal.title, "Dairy cow");
+});
+
+test("enquiry details are visible only to a buyer or the listing seller", async () => {
+    let accessFilter;
+    replaceMethod(PurchaseRequest, "findOne", (filter) => {
+        accessFilter = filter;
+        return populatedQuery(null);
+    });
+
+    const res = response();
+    await getEnquiry({
+        params: { id: enquiryId },
+        user: { id: otherUserId }
+    }, res);
+
+    assert.deepEqual(accessFilter, {
+        _id: enquiryId,
+        $or: [{ buyer: otherUserId }, { seller: otherUserId }]
+    });
+    assert.equal(res.statusCode, 404);
+});
+
+test("buyers can cancel only their own pending enquiry", async () => {
+    let updateFilter;
+    let update;
+    replaceMethod(PurchaseRequest, "findOne", async () => ({
+        _id: enquiryId,
+        animal: animalId,
+        seller: sellerId,
+        buyer: buyerId,
+        status: "pending",
+        statusHistory: []
+    }));
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, changes) => {
+        updateFilter = filter;
+        update = changes;
+        return {
+            _id: enquiryId,
+            animal: animalId,
+            seller: sellerId,
+            buyer: buyerId,
+            status: "cancelled",
+            statusHistory: [changes.$push.statusHistory],
+            createdAt: new Date(),
+            updatedAt: new Date()
+        };
+    });
+
+    const res = response();
+    await cancelEnquiry({ params: { id: enquiryId }, user: { id: buyerId } }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(updateFilter, { _id: enquiryId, status: "pending", buyer: buyerId });
+    assert.equal(update.$set.status, "cancelled");
+    assert.equal(res.body.data.status, "cancelled");
+    assert.equal(res.body.data.statusHistory[0].actorRole, "buyer");
+});
+
+test("responded enquiries cannot be cancelled by the buyer", async () => {
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOne", async () => ({
+        _id: enquiryId,
+        buyer: buyerId,
+        status: "responded"
+    }));
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => { updateCalled = true; });
+
+    const res = response();
+    await cancelEnquiry({ params: { id: enquiryId }, user: { id: buyerId } }, res);
+
+    assert.equal(res.statusCode, 409);
+    assert.equal(updateCalled, false);
+});
+
+test("sellers can respond to their buyer's pending enquiry with a recorded message", async () => {
+    let updateFilter;
+    let update;
+    replaceMethod(PurchaseRequest, "findOne", async () => ({
+        _id: enquiryId,
+        animal: animalId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "pending"
+    }));
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, changes) => {
+        updateFilter = filter;
+        update = changes;
+        return {
+            _id: enquiryId,
+            animal: animalId,
+            buyer: buyerId,
+            seller: sellerId,
+            status: "responded",
+            sellerResponse: "The animal is vaccinated and available for a visit.",
+            statusHistory: [changes.$push.statusHistory],
+            createdAt: new Date(),
+            updatedAt: new Date()
+        };
+    });
+
+    const res = response();
+    await updateSellerEnquiry({
+        params: { id: enquiryId },
+        body: { status: "responded", message: "The animal is vaccinated and available for a visit." },
+        user: { id: sellerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(updateFilter, { _id: enquiryId, status: "pending", seller: sellerId });
+    assert.equal(update.$set.sellerResponse, "The animal is vaccinated and available for a visit.");
+    assert.equal(update.$push.statusHistory.actorRole, "seller");
+    assert.equal(res.body.data.status, "responded");
+});
+
+test("buyers cannot approve their own enquiries and sellers cannot skip an invalid transition", async () => {
+    replaceMethod(PurchaseRequest, "findOne", async () => ({
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: buyerId,
+        status: "pending"
+    }));
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => { updateCalled = true; });
+
+    const selfDecision = response();
+    await updateSellerEnquiry({
+        params: { id: enquiryId },
+        body: { status: "accepted" },
+        user: { id: buyerId }
+    }, selfDecision);
+    assert.equal(selfDecision.statusCode, 403);
+
+    replaceMethod(PurchaseRequest, "findOne", async () => ({
+        _id: enquiryId,
+        buyer: otherUserId,
+        seller: sellerId,
+        status: "rejected"
+    }));
+    const terminalDecision = response();
+    await updateSellerEnquiry({
+        params: { id: enquiryId },
+        body: { status: "accepted" },
+        user: { id: sellerId }
+    }, terminalDecision);
+    assert.equal(terminalDecision.statusCode, 409);
+    assert.equal(updateCalled, false);
+});
+
+test("admin review updates do not overwrite buyer and seller enquiry status", async () => {
+    let update;
+    replaceMethod(PurchaseRequest, "findByIdAndUpdate", async (_id, changes) => {
+        update = changes;
+        return { _id: enquiryId, status: "pending", reviewStatus: "in_review" };
+    });
+
+    const res = response();
+    await updateMarketplaceInboxStatus({
+        params: { type: "purchase", id: enquiryId },
+        body: { status: "in_review" }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(update, { $set: { reviewStatus: "in_review" } });
+});

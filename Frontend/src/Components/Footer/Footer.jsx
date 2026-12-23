@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom'
 import { Wheat } from 'lucide-react'
 
-const Footer = () => (
-  <footer className="site-footer">
+const Footer = ({ isHome = false }) => (
+  <footer className={`site-footer${isHome ? ' site-footer-home' : ''}`}>
     <div className="footer-main">
       <div className="footer-brand">
         <Link to="/" className="brand-lockup">

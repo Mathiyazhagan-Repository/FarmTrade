@@ -1,0 +1,318 @@
+import mongoose from "mongoose";
+import Animal from "../Models/Animal.js";
+import PurchaseRequest from "../Models/PurchaseRequest.js";
+import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
+
+const activeStatuses = ["new", "in_review", "pending", "responded", "accepted"];
+const normalizedStatus = (status) => (
+    status === "new" || status === "in_review" ? "pending" : status
+);
+const transitions = {
+    pending: ["responded", "accepted", "rejected"],
+    responded: ["accepted", "rejected", "closed"],
+    accepted: ["closed"]
+};
+
+const validationError = (res, message) =>
+    res.status(400).json({ success: false, message });
+
+const serializeEnquiry = (enquiry) => {
+    const data = typeof enquiry.toObject === "function" ? enquiry.toObject() : enquiry;
+    return {
+        id: data._id.toString(),
+        animalId: data.animal?._id?.toString() || data.animal?.toString() || null,
+        animal: data.animal && typeof data.animal === "object" && data.animal._id
+            ? data.animal
+            : null,
+        seller: data.seller && typeof data.seller === "object" && data.seller._id
+            ? data.seller
+            : null,
+        buyer: data.buyer && typeof data.buyer === "object" && data.buyer._id
+            ? data.buyer
+            : null,
+        message: data.message,
+        sellerResponse: data.sellerResponse || "",
+        status: normalizedStatus(data.status),
+        statusHistory: (data.statusHistory || []).map((entry) => ({
+            status: entry.status,
+            actorRole: entry.actorRole,
+            message: entry.message || "",
+            createdAt: entry.createdAt
+        })),
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt
+    };
+};
+
+const populateEnquiry = (query) => query
+    .populate("animal", "title category price image images availability location")
+    .populate("seller", "name sellerApplication.businessName")
+    .populate("buyer", "name");
+
+const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res }) => {
+    const updated = await PurchaseRequest.findOneAndUpdate(
+        {
+            _id: enquiry._id,
+            status: enquiry.status,
+            [actorRole === "seller" ? "seller" : "buyer"]: actorId
+        },
+        {
+            $set: {
+                status,
+                ...(actorRole === "seller" && message ? { sellerResponse: message } : {})
+            },
+            $push: {
+                statusHistory: {
+                    status,
+                    actor: actorId,
+                    actorRole,
+                    message
+                }
+            }
+        },
+        { new: true, runValidators: true }
+    );
+    if (!updated) {
+        return res.status(409).json({
+            success: false,
+            message: "This enquiry changed before your update was saved. Refresh and try again."
+        });
+    }
+    return res.status(200).json({
+        success: true,
+        message: "Enquiry updated.",
+        data: serializeEnquiry(updated)
+    });
+};
+
+export const createEnquiry = async (req, res) => {
+    const animalId = req.params.animalId || req.body?.animalId;
+    if (!mongoose.isValidObjectId(animalId)) {
+        return validationError(res, "Listing ID is invalid.");
+    }
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    if (message.length > 1000) {
+        return validationError(res, "Enquiry message must be 1,000 characters or fewer.");
+    }
+    if (!req.params.animalId && message.length < 10) {
+        return validationError(res, "Write a message of at least 10 characters.");
+    }
+
+    try {
+        const animal = await Animal.findOne(withPublicVisibility({
+            _id: animalId,
+            availability: "available"
+        })).select("_id seller title");
+        if (!animal) {
+            return res.status(404).json({
+                success: false,
+                message: "This listing is no longer available."
+            });
+        }
+        if (animal.seller?.toString() === req.user.id) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot enquire about your own listing."
+            });
+        }
+
+        const existing = await PurchaseRequest.findOne({
+            animal: animal._id,
+            buyer: req.user.id,
+            status: { $in: activeStatuses }
+        }).select("_id");
+        if (existing) {
+            return res.status(409).json({
+                success: false,
+                message: "You already have an open enquiry for this listing."
+            });
+        }
+
+        const enquiry = await PurchaseRequest.create({
+            animal: animal._id,
+            seller: animal.seller || null,
+            buyer: req.user.id,
+            message,
+            status: "pending",
+            reviewStatus: "new",
+            statusHistory: [{
+                status: "pending",
+                actor: req.user.id,
+                actorRole: "buyer"
+            }]
+        });
+        return res.status(201).json({
+            success: true,
+            message: "Your enquiry has been sent to the seller.",
+            data: serializeEnquiry(enquiry)
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "You already have an open enquiry for this listing."
+            });
+        }
+        console.error("Enquiry submission failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Your enquiry could not be sent right now."
+        });
+    }
+};
+
+export const getMyEnquiries = async (req, res) => {
+    try {
+        const enquiries = await populateEnquiry(
+            PurchaseRequest.find({ buyer: req.user.id })
+                .sort({ updatedAt: -1, _id: -1 })
+        );
+        return res.status(200).json({
+            success: true,
+            data: enquiries.map(serializeEnquiry)
+        });
+    } catch (error) {
+        console.error("Buyer enquiries could not be loaded:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Your enquiries could not be loaded right now."
+        });
+    }
+};
+
+export const getSellerEnquiries = async (req, res) => {
+    try {
+        const enquiries = await populateEnquiry(
+            PurchaseRequest.find({ seller: req.user.id })
+                .sort({ updatedAt: -1, _id: -1 })
+        );
+        return res.status(200).json({
+            success: true,
+            data: enquiries.map(serializeEnquiry)
+        });
+    } catch (error) {
+        console.error("Seller enquiries could not be loaded:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Buyer enquiries could not be loaded right now."
+        });
+    }
+};
+
+export const getEnquiry = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Enquiry ID is invalid.");
+    }
+    try {
+        const enquiry = await populateEnquiry(PurchaseRequest.findOne({
+            _id: req.params.id,
+            $or: [{ buyer: req.user.id }, { seller: req.user.id }]
+        }));
+        if (!enquiry) {
+            return res.status(404).json({
+                success: false,
+                message: "Enquiry not found."
+            });
+        }
+        return res.status(200).json({
+            success: true,
+            data: serializeEnquiry(enquiry),
+            viewer: enquiry.buyer?._id?.toString() === req.user.id ? "buyer" : "seller"
+        });
+    } catch (error) {
+        console.error("Enquiry details could not be loaded:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Enquiry details could not be loaded right now."
+        });
+    }
+};
+
+export const cancelEnquiry = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Enquiry ID is invalid.");
+    }
+    try {
+        const enquiry = await PurchaseRequest.findOne({
+            _id: req.params.id,
+            buyer: req.user.id
+        });
+        if (!enquiry) {
+            return res.status(404).json({ success: false, message: "Enquiry not found." });
+        }
+        if (normalizedStatus(enquiry.status) !== "pending") {
+            return res.status(409).json({
+                success: false,
+                message: "Only pending enquiries can be cancelled."
+            });
+        }
+        return await updateStatus({
+            enquiry,
+            status: "cancelled",
+            actorId: req.user.id,
+            actorRole: "buyer",
+            message: "",
+            res
+        });
+    } catch (error) {
+        console.error("Enquiry cancellation failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "This enquiry could not be cancelled right now."
+        });
+    }
+};
+
+export const updateSellerEnquiry = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Enquiry ID is invalid.");
+    }
+    const status = req.body?.status;
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    if (!["responded", "accepted", "rejected", "closed"].includes(status)) {
+        return validationError(res, "Choose a valid enquiry update.");
+    }
+    if (message.length > 1000) {
+        return validationError(res, "Response must be 1,000 characters or fewer.");
+    }
+    if (status === "responded" && message.length < 10) {
+        return validationError(res, "Write a response of at least 10 characters.");
+    }
+
+    try {
+        const enquiry = await PurchaseRequest.findOne({
+            _id: req.params.id,
+            seller: req.user.id
+        });
+        if (!enquiry) {
+            return res.status(404).json({ success: false, message: "Enquiry not found." });
+        }
+        if (enquiry.buyer?.toString() === req.user.id) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot respond to or decide your own enquiry."
+            });
+        }
+        const currentStatus = normalizedStatus(enquiry.status);
+        if (!transitions[currentStatus]?.includes(status)) {
+            return res.status(409).json({
+                success: false,
+                message: `An enquiry cannot move from ${currentStatus} to ${status}.`
+            });
+        }
+        return await updateStatus({
+            enquiry,
+            status,
+            actorId: req.user.id,
+            actorRole: "seller",
+            message,
+            res
+        });
+    } catch (error) {
+        console.error("Seller enquiry update failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "This enquiry could not be updated right now."
+        });
+    }
+};

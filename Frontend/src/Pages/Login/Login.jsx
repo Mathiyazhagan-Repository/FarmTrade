@@ -43,7 +43,13 @@ const Login = () => {
       if (intendedRole === 'seller' && response.data.data.role === 'user') {
         navigate('/seller-onboarding', { replace: true })
       } else {
-        navigate('/', { replace: true })
+        const returnPath = location.state?.from
+        navigate(
+          typeof returnPath === 'string' && returnPath.startsWith('/') && !returnPath.startsWith('//')
+            ? returnPath
+            : '/',
+          { replace: true }
+        )
       }
     } catch (requestError) {
       const responseMessage = requestError.response?.data?.message

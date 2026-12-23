@@ -19,6 +19,7 @@ import SellerApplications from '../Pages/SellerApplications/SellerApplications'
 import CategoryPage from '../Pages/Category/CategoryPage'
 import SellerDirectory from '../Pages/Sellers/SellerDirectory'
 import SellerProfile from '../Pages/Sellers/SellerProfile'
+import SellerProfilePage from '../Pages/SellerProfile/SellerProfile'
 import About from '../Pages/About/About'
 import Contact from '../Pages/Contact/Contact'
 import FAQ from '../Pages/FAQ/FAQ'
@@ -37,17 +38,27 @@ import AccountLayout from '../Pages/Account/AccountLayout'
 import ProfileSettings from '../Pages/Account/ProfileSettings'
 import AddressesPage from '../Pages/Account/AddressesPage'
 import SecuritySettings from '../Pages/Account/SecuritySettings'
+import Enquiries from '../Pages/Enquiries/Enquiries'
+import EnquiryDetails from '../Pages/Enquiries/EnquiryDetails'
 
-const AppRoutes = ({ favorites, setFavorites }) => {
+const AppRoutes = ({
+  favorites,
+  favoritesCount,
+  favoriteEntries,
+  favoritesLoading,
+  favoritesError,
+  refreshFavorites,
+  onToggleFavorite
+}) => {
   return (
     <Routes>
-      <Route element={<MainLayout favorites={favorites} />}>
-        <Route path="/" element={<Home favorites={favorites} setFavorites={setFavorites} />} />
-        <Route path="/browse" element={<Browse favorites={favorites} setFavorites={setFavorites} />} />
-        <Route path="/details/:id" element={<AnimalDetails favorites={favorites} setFavorites={setFavorites} />} />
-        <Route path="/categories/:slug" element={<CategoryPage favorites={favorites} setFavorites={setFavorites} />} />
+      <Route element={<MainLayout favorites={favorites} favoritesCount={favoritesCount} />}>
+        <Route path="/" element={<Home favorites={favorites} onToggleFavorite={onToggleFavorite} />} />
+        <Route path="/browse" element={<Browse favorites={favorites} onToggleFavorite={onToggleFavorite} />} />
+        <Route path="/details/:id" element={<AnimalDetails favorites={favorites} onToggleFavorite={onToggleFavorite} />} />
+        <Route path="/categories/:slug" element={<CategoryPage favorites={favorites} onToggleFavorite={onToggleFavorite} />} />
         <Route path="/sellers" element={<SellerDirectory />} />
-        <Route path="/sellers/:id" element={<SellerProfile favorites={favorites} setFavorites={setFavorites} />} />
+        <Route path="/sellers/:id" element={<SellerProfile favorites={favorites} onToggleFavorite={onToggleFavorite} />} />
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/faq" element={<FAQ />} />
@@ -60,12 +71,39 @@ const AppRoutes = ({ favorites, setFavorites }) => {
         <Route path="/dashboard"
           element={
             <ProtectedRoute>
-              <Dashboard favorites={favorites} />
+              <Dashboard favorites={favorites} favoritesCount={favoritesCount} />
             </ProtectedRoute>
           } />
         <Route path="/favorites" element={
           <ProtectedRoute>
-            <Favorites favorites={favorites} setFavorites={setFavorites} />
+            <Favorites
+              favoriteEntries={favoriteEntries}
+              favorites={favorites}
+              loading={favoritesLoading}
+              error={favoritesError}
+              onRetry={refreshFavorites}
+              onToggleFavorite={onToggleFavorite}
+            />
+          </ProtectedRoute>
+        } />
+        <Route path="/enquiries" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <Enquiries mode="buyer" />
+          </ProtectedRoute>
+        } />
+        <Route path="/enquiries/:id" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <EnquiryDetails mode="buyer" />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/enquiries" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <Enquiries mode="seller" />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/enquiries/:id" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <EnquiryDetails mode="seller" />
           </ProtectedRoute>
         } />
         <Route path="/editAnimal/:id"
@@ -96,6 +134,12 @@ const AppRoutes = ({ favorites, setFavorites }) => {
           element={
             <ProtectedRoute allowedRoles={['seller']}>
               <SellerListingPreview />
+            </ProtectedRoute>
+          } />
+        <Route path="/seller/profile"
+          element={
+            <ProtectedRoute allowedRoles={['seller']}>
+              <SellerProfilePage />
             </ProtectedRoute>
           } />
         <Route path="/profile" element={

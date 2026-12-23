@@ -7,6 +7,8 @@ import inquiriesRoutes from './Routes/inquiriesRoutes.js'
 import testimonialsRoutes from './Routes/testimonialsRoutes.js'
 import sellerAccountRoutes from './Routes/sellerAccountRoutes.js'
 import userRoutes from './Routes/userRoutes.js'
+import favoritesRoutes from './Routes/favoritesRoutes.js'
+import enquiriesRoutes from './Routes/enquiriesRoutes.js'
 import cors from 'cors'
 import path from 'path'
 const app = express();
@@ -23,8 +25,11 @@ app.get('/',(req,res)=>{
     res.send('welcom to FarmTrade API')
 })
 app.use('/animals', animalsroutes)
+app.use('/api/animals', animalsroutes)
 app.use('/api/auth', authRoutes)
 app.use('/api/users', userRoutes)
+app.use('/api/favorites', favoritesRoutes)
+app.use('/api/enquiries', enquiriesRoutes)
 app.use('/api/categories', categoriesRoutes)
 app.use('/api/sellers', sellersRoutes)
 app.use('/api/seller', sellerAccountRoutes)

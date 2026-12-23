@@ -205,14 +205,16 @@ const SellerOnboarding = () => {
               </div>
               <div>
                 <strong>{account.name}</strong>
-                <Link to="/profile">Edit your profile photo</Link>
+                <Link to={account.role === 'seller' ? '/seller/profile' : '/profile'}>Edit your profile photo</Link>
               </div>
             </div>
             <dl className="seller-account-details">
               <div><dt>Email</dt><dd>{account.email}</dd></div>
               <div><dt>Mobile</dt><dd>{account.phone || 'Add a number in your profile'}</dd></div>
             </dl>
-            <Link className="seller-account-profile-link" to="/profile">Manage personal information</Link>
+            <Link className="seller-account-profile-link" to={account.role === 'seller' ? '/seller/profile' : '/profile'}>
+              Manage personal information
+            </Link>
           </section>
 
           <p className="seller-onboarding-privacy">

@@ -5,7 +5,7 @@ import { EmptyState, ErrorState } from '../../Components/UI/Feedback'
 
 const tabs = [
   { id: 'inquiries', label: 'Messages' },
-  { id: 'purchaseRequests', label: 'Purchase requests' },
+  { id: 'purchaseRequests', label: 'Buyer enquiries' },
   { id: 'reports', label: 'Listing reports' },
 ]
 
@@ -54,8 +54,11 @@ const AdminInbox = () => {
       await api.patch(`/api/inquiries/admin/${itemTypes[activeTab]}/${item._id}`, { status })
       setInbox((current) => ({
         ...current,
-        [activeTab]: current[activeTab].map((entry) => entry._id === item._id ? { ...entry, status } : entry),
+        [activeTab]: current[activeTab].map((entry) => entry._id === item._id
+          ? { ...entry, [activeTab === 'purchaseRequests' ? 'reviewStatus' : 'status']: status }
+          : entry),
       }))
+      window.dispatchEvent(new Event('farmtrade:admin-inbox-updated'))
       setNotice('Review status updated.')
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Review status could not be updated.')
@@ -101,6 +104,9 @@ const AdminInbox = () => {
           <EmptyState title="Nothing to review" description="New marketplace messages will appear here." />
         ) : (
           items.map((item) => {
+            const reviewStatus = activeTab === 'purchaseRequests'
+              ? item.reviewStatus || (['new', 'in_review', 'closed'].includes(item.status) ? item.status : 'new')
+              : item.status
             const person = activeTab === 'inquiries'
               ? item.name
               : activeTab === 'purchaseRequests'
@@ -115,7 +121,7 @@ const AdminInbox = () => {
                     <h2>{activeTab === 'inquiries' && item.type === 'support' ? 'Support message' : listingTitle || 'FarmTrade message'}</h2>
                     <p>{person || 'Account unavailable'}{item.email || item.buyer?.email || item.reporter?.email ? ` · ${item.email || item.buyer?.email || item.reporter?.email}` : ''}</p>
                   </div>
-                  <span className={`inbox-status inbox-status-${item.status}`}>{item.status.replace('_', ' ')}</span>
+                  <span className={`inbox-status inbox-status-${reviewStatus}`}>{reviewStatus.replace('_', ' ')}</span>
                 </div>
                 {activeTab === 'inquiries' && item.seller && <p>Seller: {item.seller.name}</p>}
                 {activeTab === 'purchaseRequests' && item.buyer?.phone && <p>Buyer phone: {item.buyer.phone}</p>}
@@ -124,7 +130,7 @@ const AdminInbox = () => {
                 {activeTab === 'purchaseRequests' && item.message && <p className="admin-inbox-message">{item.message}</p>}
                 <label className="inbox-status-control">
                   <span>Review status</span>
-                  <select value={item.status} disabled={savingId === item._id} onChange={(event) => updateStatus(item, event.target.value)}>
+                  <select value={reviewStatus} disabled={savingId === item._id} onChange={(event) => updateStatus(item, event.target.value)}>
                     {statusOptions[activeTab].map((status) => <option value={status} key={status}>{status.replace('_', ' ')}</option>)}
                   </select>
                 </label>

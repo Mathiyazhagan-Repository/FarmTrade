@@ -13,6 +13,12 @@ const animalSchema = new mongoose.Schema({
         trim: true,
         maxlength: 80
     },
+    subcategory: {
+        type: String,
+        trim: true,
+        maxlength: 80,
+        default: ""
+    },
     breed: {
         type: String,
         trim: true,
@@ -29,6 +35,21 @@ const animalSchema = new mongoose.Schema({
         type: Number,
         required: true,
         min: 1
+    },
+    priceUnit: {
+        type: String,
+        enum: ["animal", "pair", "kg", "lot"],
+        default: "animal"
+    },
+    quantity: {
+        type: Number,
+        min: 1,
+        max: 9999,
+        validate: {
+            validator: Number.isInteger,
+            message: "Quantity must be a whole number."
+        },
+        default: 1
     },
     priceNegotiable: {
         type: Boolean,
@@ -56,6 +77,16 @@ const animalSchema = new mongoose.Schema({
         type: String,
         trim: true,
         maxlength: 100,
+        default: ""
+    },
+    pinCode: {
+        type: String,
+        trim: true,
+        maxlength: 6,
+        validate: {
+            validator: (value) => !value || /^[1-9]\d{5}$/.test(value),
+            message: "Enter a valid six-digit PIN code."
+        },
         default: ""
     },
     pickupLocation: {
@@ -92,8 +123,12 @@ const animalSchema = new mongoose.Schema({
     },
     reviewStatus: {
         type: String,
-        enum: ["pending", "approved", "rejected"],
+        enum: ["draft", "pending", "approved", "rejected"],
         default: "approved"
+    },
+    archivedAt: {
+        type: Date,
+        default: null
     },
     description: {
         type: String,
@@ -108,6 +143,18 @@ const animalSchema = new mongoose.Schema({
         default: ""
     },
     vaccinationDetails: {
+        type: String,
+        trim: true,
+        maxlength: 1000,
+        default: ""
+    },
+    feedingDetails: {
+        type: String,
+        trim: true,
+        maxlength: 1000,
+        default: ""
+    },
+    additionalDetails: {
         type: String,
         trim: true,
         maxlength: 1000,
@@ -136,8 +183,19 @@ animalSchema.index({ availability: 1, createdAt: -1 });
 animalSchema.index({ category: 1, availability: 1 });
 animalSchema.index({ seller: 1, availability: 1 });
 animalSchema.index({ seller: 1, createdAt: -1 });
+animalSchema.index({ seller: 1, archivedAt: 1, updatedAt: -1 });
 animalSchema.index({ reviewStatus: 1, availability: 1, createdAt: -1 });
 animalSchema.index({ isFeatured: 1, availability: 1, createdAt: -1 });
+animalSchema.index(
+    { title: "text", category: "text", breed: "text", location: "text", description: "text" },
+    {
+        name: "marketplace_keyword_search",
+        weights: { title: 10, category: 8, breed: 6, location: 4, description: 1 }
+    }
+);
+animalSchema.index({ availability: 1, price: 1, _id: 1 });
+animalSchema.index({ availability: 1, ageMonths: 1, _id: 1 });
+animalSchema.index({ category: 1, subcategory: 1, availability: 1 });
 
 const Animal = mongoose.model("Animal", animalSchema);
 

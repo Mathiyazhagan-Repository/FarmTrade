@@ -3,26 +3,69 @@ import { unlink } from "node:fs/promises";
 import path from "node:path";
 import Animal from "../Models/Animal.js";
 import Category from "../Models/Category.js";
+import ContactInquiry from "../Models/ContactInquiry.js";
+import ListingReport from "../Models/ListingReport.js";
+import PurchaseRequest from "../Models/PurchaseRequest.js";
 import User from "../Models/User.js";
-import { parseMarketplaceQuery } from "../Utils/marketplaceQuery.js";
+import {
+    includeLegacyAvailableListings,
+    parseMarketplaceQuery,
+    withPublicVisibility
+} from "../Utils/marketplaceQuery.js";
 
 const sellerFields = "name profileImage sellerApplication.businessName sellerApplication.location sellerApplication.description sellerApplication.status isFeaturedSeller";
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const publicReviewFilter = {
-    $or: [
-        { reviewStatus: "approved" },
-        { reviewStatus: { $exists: false } }
-    ]
-};
-
-const withPublicVisibility = (filter) => ({
-    $and: [filter, publicReviewFilter]
-});
+const slugifyCategory = (value) => value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 const imageUrls = (animal) => [...new Set([
     ...(animal.images || []),
     animal.image
 ].filter(Boolean))];
+
+const withSellerEnquiryCounts = async (animals) => {
+    if (animals.length === 0) return animals;
+
+    const animalIds = animals.map((animal) => animal._id);
+    const [inquiryCounts, purchaseRequestCounts, reportCounts] = await Promise.all([
+        ContactInquiry.aggregate([
+            {
+                $match: {
+                    type: "seller",
+                    animal: { $in: animalIds }
+                }
+            },
+            { $group: { _id: "$animal", count: { $sum: 1 } } }
+        ]),
+        PurchaseRequest.aggregate([
+            {
+                $match: {
+                    animal: { $in: animalIds }
+                }
+            },
+            { $group: { _id: "$animal", count: { $sum: 1 } } }
+        ]),
+        ListingReport.aggregate([
+            { $match: { animal: { $in: animalIds } } },
+            { $group: { _id: "$animal", count: { $sum: 1 } } }
+        ])
+    ]);
+    const counts = new Map();
+    const reports = new Set(reportCounts.map((result) => result._id.toString()));
+    for (const result of [...inquiryCounts, ...purchaseRequestCounts]) {
+        const key = result._id.toString();
+        counts.set(key, (counts.get(key) || 0) + result.count);
+    }
+
+    return animals.map((animal) => ({
+        ...animal,
+        enquiryCount: counts.get(animal._id.toString()) || 0,
+        canDelete: (counts.get(animal._id.toString()) || 0) === 0 && !reports.has(animal._id.toString())
+    }));
+};
 
 const localUploadPath = (url) => {
     const match = typeof url === "string"
@@ -88,8 +131,12 @@ const respondWithPage = (res, animals, total, page, limit) => res.status(200).js
 });
 
 const queryAnimals = async ({ filter, sort, page, limit }) => {
+    const usesTextScore = sort.score?.$meta === "textScore";
+    const findQuery = usesTextScore
+        ? Animal.find(filter, { score: { $meta: "textScore" } })
+        : Animal.find(filter);
     const [animals, total] = await Promise.all([
-        Animal.find(filter)
+        findQuery
             .populate("seller", sellerFields)
             .sort(sort)
             .skip((page - 1) * limit)
@@ -98,6 +145,7 @@ const queryAnimals = async ({ filter, sort, page, limit }) => {
         Animal.countDocuments(filter)
     ]);
 
+    if (usesTextScore) animals.forEach((animal) => delete animal.score);
     return { animals, total };
 };
 
@@ -122,14 +170,18 @@ const parseAnimalInput = async (body, files, { partial = false } = {}) => {
     const fields = [
         "title",
         "category",
+        "subcategory",
         "breed",
         "color",
         "price",
+        "priceUnit",
+        "quantity",
         "priceNegotiable",
         "location",
         "state",
         "district",
         "cityOrVillage",
+        "pinCode",
         "pickupLocation",
         "age",
         "ageMonths",
@@ -138,7 +190,9 @@ const parseAnimalInput = async (body, files, { partial = false } = {}) => {
         "availability",
         "description",
         "healthDetails",
-        "vaccinationDetails"
+        "vaccinationDetails",
+        "feedingDetails",
+        "additionalDetails"
     ];
 
     for (const field of fields) {
@@ -191,6 +245,19 @@ const parseAnimalInput = async (body, files, { partial = false } = {}) => {
     }
     if (input.price !== undefined) input.price = price;
 
+    const priceUnitValues = ["animal", "pair", "kg", "lot"];
+    if (input.priceUnit !== undefined && !priceUnitValues.includes(input.priceUnit)) {
+        return { error: "Choose a valid price unit." };
+    }
+
+    if (input.quantity !== undefined) {
+        const quantity = Number(input.quantity);
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
+            return { error: "Quantity must be a whole number between 1 and 9999." };
+        }
+        input.quantity = quantity;
+    }
+
     for (const [field, maximum] of [["ageMonths", 1200], ["weightKg", 100000]]) {
         if (input[field] === "") input[field] = null;
         if (input[field] !== undefined && input[field] !== null) {
@@ -233,11 +300,15 @@ const parseAnimalInput = async (body, files, { partial = false } = {}) => {
         ["state", 80],
         ["district", 80],
         ["cityOrVillage", 100],
+        ["pinCode", 6],
         ["pickupLocation", 200],
+        ["subcategory", 80],
         ["age", 50],
         ["description", 2000],
         ["healthDetails", 1000],
-        ["vaccinationDetails", 1000]
+        ["vaccinationDetails", 1000],
+        ["feedingDetails", 1000],
+        ["additionalDetails", 1000]
     ]) {
         if (typeof input[field] === "string") {
             input[field] = input[field].trim();
@@ -245,6 +316,10 @@ const parseAnimalInput = async (body, files, { partial = false } = {}) => {
                 return { error: `${field} must be ${maximum} characters or fewer.` };
             }
         }
+    }
+
+    if (input.pinCode && !/^[1-9]\d{5}$/.test(input.pinCode)) {
+        return { error: "Enter a valid six-digit PIN code." };
     }
 
     return { input };
@@ -257,7 +332,7 @@ export const getAnimals = async (req, res) => {
     try {
         const { animals, total } = await queryAnimals({
             ...parsed,
-            filter: withPublicVisibility(parsed.filter)
+            filter: withPublicVisibility(includeLegacyAvailableListings(parsed.filter))
         });
         return respondWithPage(res, animals, total, parsed.page, parsed.limit);
     } catch (error) {
@@ -269,12 +344,90 @@ export const getAnimals = async (req, res) => {
     }
 };
 
+export const getMarketplaceCategories = async (req, res) => {
+    try {
+        const [categoryRecords, listingCategories] = await Promise.all([
+            Category.find().sort({ sortOrder: 1, name: 1 }).lean(),
+            Animal.aggregate([
+                {
+                    $match: withPublicVisibility({
+                        category: { $type: "string", $ne: "" }
+                    })
+                },
+                {
+                    $group: {
+                        _id: { $toLower: { $trim: { input: "$category" } } },
+                        name: { $first: { $trim: { input: "$category" } } },
+                        listingCount: { $sum: 1 },
+                        subcategories: {
+                            $addToSet: {
+                                $cond: [
+                                    { $eq: [{ $type: "$subcategory" }, "string"] },
+                                    { $trim: { input: "$subcategory" } },
+                                    ""
+                                ]
+                            }
+                        }
+                    }
+                },
+                { $match: { _id: { $ne: "" } } },
+                { $sort: { name: 1 } }
+            ])
+        ]);
+        const activeByName = new Map(categoryRecords
+            .filter((category) => category.active)
+            .map((category) => [category.name.trim().toLowerCase(), category]));
+        const slugOwners = new Map(categoryRecords.map((category) => [
+            category.slug.toLowerCase(),
+            category.name.trim().toLowerCase()
+        ]));
+
+        const data = listingCategories.map((entry) => {
+            const nameKey = entry.name.trim().toLowerCase();
+            const category = activeByName.get(nameKey);
+            let slug = category?.slug || slugifyCategory(entry.name);
+            if (!slug) slug = `category-${Buffer.from(nameKey).toString("hex")}`;
+            if (slugOwners.has(slug.toLowerCase()) && slugOwners.get(slug.toLowerCase()) !== nameKey) {
+                slug = `${slug}-${Buffer.from(nameKey).toString("hex")}`;
+            }
+            slugOwners.set(slug.toLowerCase(), nameKey);
+
+            return {
+                _id: category?._id || nameKey,
+                name: category?.name || entry.name,
+                slug,
+                breeds: category?.breeds || [],
+                listingCount: entry.listingCount,
+                subcategories: [...new Set(entry.subcategories.filter(Boolean))]
+                    .sort((first, second) => first.localeCompare(second))
+            };
+        });
+
+        data.sort((first, second) => {
+            const firstOrder = activeByName.get(first.name.toLowerCase())?.sortOrder ?? Number.MAX_SAFE_INTEGER;
+            const secondOrder = activeByName.get(second.name.toLowerCase())?.sortOrder ?? Number.MAX_SAFE_INTEGER;
+            return firstOrder - secondOrder || first.name.localeCompare(second.name);
+        });
+
+        return res.status(200).json({ success: true, count: data.length, data });
+    } catch (error) {
+        console.error("Marketplace category retrieval failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load livestock categories right now."
+        });
+    }
+};
+
 export const getFeaturedAnimals = async (req, res) => {
     const parsed = parseMarketplaceQuery(req.query);
     if (parsed.error) return sendQueryError(res, parsed.error);
 
     try {
-        const filter = withPublicVisibility({ ...parsed.filter, isFeatured: true });
+        const filter = withPublicVisibility(includeLegacyAvailableListings({
+            ...parsed.filter,
+            isFeatured: true
+        }));
         const { animals, total } = await queryAnimals({
             ...parsed,
             filter,
@@ -290,6 +443,127 @@ export const getFeaturedAnimals = async (req, res) => {
     }
 };
 
+export const getPopularAnimals = async (req, res) => {
+    const parsed = parseMarketplaceQuery(req.query);
+    if (parsed.error) return sendQueryError(res, parsed.error);
+
+    try {
+        const popularitySince = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+        const filter = includeLegacyAvailableListings({
+            ...parsed.filter,
+            availability: "available"
+        });
+        const [result] = await Animal.aggregate([
+            { $match: withPublicVisibility(filter) },
+            {
+                $lookup: {
+                    from: PurchaseRequest.collection.name,
+                    let: { listingId: "$_id" },
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: {
+                                    $and: [
+                                        { $eq: ["$animal", "$$listingId"] },
+                                        { $gte: ["$createdAt", popularitySince] }
+                                    ]
+                                }
+                            }
+                        },
+                        { $group: { _id: null, buyers: { $addToSet: "$buyer" } } },
+                        { $project: { _id: 0, buyerInterest: { $size: "$buyers" } } }
+                    ],
+                    as: "purchaseInterest"
+                }
+            },
+            {
+                $set: {
+                    buyerInterest: {
+                        $ifNull: [
+                            { $arrayElemAt: ["$purchaseInterest.buyerInterest", 0] },
+                            0
+                        ]
+                    }
+                }
+            },
+            { $match: { buyerInterest: { $gt: 0 } } },
+            {
+                $facet: {
+                    metadata: [{ $count: "total" }],
+                    data: [
+                        { $sort: { buyerInterest: -1, ...parsed.sort } },
+                        { $skip: (parsed.page - 1) * parsed.limit },
+                        { $limit: parsed.limit },
+                        { $unset: "purchaseInterest" }
+                    ]
+                }
+            }
+        ]);
+        const total = result?.metadata?.[0]?.total || 0;
+        const data = await Animal.populate(result?.data || [], {
+            path: "seller",
+            select: sellerFields
+        });
+
+        return res.status(200).json({
+            success: true,
+            count: total,
+            total,
+            page: parsed.page,
+            pages: Math.ceil(total / parsed.limit),
+            limit: parsed.limit,
+            data
+        });
+    } catch (error) {
+        console.error("Popular listing retrieval failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load popular livestock right now."
+        });
+    }
+};
+
+export const getMarketplaceLocations = async (req, res) => {
+    const limit = Number(req.query.limit ?? 6);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 12) {
+        return sendQueryError(res, "Limit must be a whole number between 1 and 12.");
+    }
+
+    try {
+        const data = await Animal.aggregate([
+            {
+                $match: withPublicVisibility(includeLegacyAvailableListings({
+                    availability: "available",
+                    location: { $type: "string", $ne: "" }
+                }))
+            },
+            {
+                $group: {
+                    _id: { $toLower: { $trim: { input: "$location" } } },
+                    location: { $first: { $trim: { input: "$location" } } },
+                    listings: { $sum: 1 }
+                }
+            },
+            { $match: { _id: { $ne: "" } } },
+            { $sort: { listings: -1, _id: 1 } },
+            { $limit: limit },
+            { $project: { _id: 0, location: 1, listings: 1 } }
+        ]);
+
+        return res.status(200).json({
+            success: true,
+            count: data.length,
+            data
+        });
+    } catch (error) {
+        console.error("Marketplace location retrieval failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load marketplace locations right now."
+        });
+    }
+};
+
 export const getRecommendedAnimals = async (req, res) => {
     const parsed = parseMarketplaceQuery(req.query);
     if (parsed.error) return sendQueryError(res, parsed.error);
@@ -297,7 +571,7 @@ export const getRecommendedAnimals = async (req, res) => {
     try {
         const { animals, total } = await queryAnimals({
             ...parsed,
-            filter: withPublicVisibility(parsed.filter),
+            filter: withPublicVisibility(includeLegacyAvailableListings(parsed.filter)),
             sort: { isFeatured: -1, createdAt: -1, _id: -1 }
         });
         return respondWithPage(res, animals, total, parsed.page, parsed.limit);
@@ -317,8 +591,7 @@ export const getAnimalsById = async (req, res) => {
 
     try {
         const animal = await Animal.findOne({
-            _id: req.params.id,
-            ...publicReviewFilter
+            ...withPublicVisibility({ _id: req.params.id })
         })
             .populate("seller", sellerFields)
             .lean();
@@ -343,23 +616,23 @@ export const getSimilarAnimals = async (req, res) => {
     }
 
     try {
-        const currentAnimal = await Animal.findOne({
-            _id: req.params.id,
-            ...publicReviewFilter
-        }).select("category location");
+        const currentAnimal = await Animal.findOne(withPublicVisibility({
+            _id: req.params.id
+        })).select("category breed location");
         if (!currentAnimal) {
             return res.status(404).json({ success: false, message: "Listing not found." });
         }
 
         const limit = Math.min(Math.max(Number(req.query.limit) || 4, 1), 12);
-        const animals = await Animal.find(withPublicVisibility({
+        const animals = await Animal.find(withPublicVisibility(includeLegacyAvailableListings({
             _id: { $ne: currentAnimal._id },
             availability: "available",
             $or: [
                 { category: currentAnimal.category },
+                ...(currentAnimal.breed ? [{ breed: currentAnimal.breed }] : []),
                 { location: currentAnimal.location }
             ]
-        }))
+        })))
             .populate("seller", sellerFields)
             .sort({ isFeatured: -1, createdAt: -1 })
             .limit(limit)
@@ -471,9 +744,12 @@ export const deleteAnimal = async (req, res) => {
 const sellerEditableFields = [
     "title",
     "category",
+    "subcategory",
     "breed",
     "color",
     "price",
+    "priceUnit",
+    "quantity",
     "priceNegotiable",
     "age",
     "ageMonths",
@@ -482,11 +758,13 @@ const sellerEditableFields = [
     "state",
     "district",
     "cityOrVillage",
+    "pinCode",
     "pickupLocation",
-    "availability",
     "description",
     "healthDetails",
-    "vaccinationDetails"
+    "vaccinationDetails",
+    "feedingDetails",
+    "additionalDetails"
 ];
 
 const getUploadedImageUrls = (files) => [
@@ -512,6 +790,9 @@ const requireStructuredLocation = (input) => {
         if (typeof input[field] !== "string" || !input[field].trim()) {
             return `Enter the listing ${label}.`;
         }
+    }
+    if (typeof input.pinCode !== "string" || !/^[1-9]\d{5}$/.test(input.pinCode.trim())) {
+        return "Enter a valid six-digit PIN code.";
     }
     input.location = [input.cityOrVillage, input.district, input.state].join(", ");
     return undefined;
@@ -600,11 +881,12 @@ export const createSellerAnimal = async (req, res) => {
 
         parsed.input.images = uploadedImages;
         parsed.input.image = uploadedImages[primary.index];
-        parsed.input.reviewStatus = "pending";
+        const saveAsDraft = req.body?.saveAsDraft === "true";
+        parsed.input.reviewStatus = saveAsDraft ? "draft" : "pending";
         const animal = await Animal.create(parsed.input);
         return res.status(201).json({
             success: true,
-            message: "Listing submitted for review.",
+            message: saveAsDraft ? "Listing saved as a draft." : "Listing submitted for review.",
             data: animal
         });
     } catch (error) {
@@ -616,15 +898,27 @@ export const getSellerAnimals = async (req, res) => {
     const page = Number(req.query.page ?? 1);
     const limit = Number(req.query.limit ?? 20);
     const status = String(req.query.status ?? "all");
+    const search = String(req.query.search ?? "").trim();
+    const sortName = String(req.query.sort ?? "updated");
     const statuses = new Set([
         "all",
         "active",
         "pending",
+        "draft",
         "rejected",
         "reserved",
         "sold",
-        "inactive"
+        "inactive",
+        "archived"
     ]);
+    const sorts = {
+        updated: { updatedAt: -1, _id: -1 },
+        newest: { createdAt: -1, _id: -1 },
+        oldest: { createdAt: 1, _id: 1 },
+        price_asc: { price: 1, _id: 1 },
+        price_desc: { price: -1, _id: -1 },
+        title_asc: { title: 1, _id: 1 }
+    };
     if (!Number.isInteger(page) || page < 1) {
         return sendQueryError(res, "Page must be a positive whole number.");
     }
@@ -632,6 +926,8 @@ export const getSellerAnimals = async (req, res) => {
         return sendQueryError(res, "Limit must be a whole number between 1 and 50.");
     }
     if (!statuses.has(status)) return sendQueryError(res, "Listing status filter is invalid.");
+    if (search.length > 100) return sendQueryError(res, "Search must be 100 characters or fewer.");
+    if (!sorts[sortName]) return sendQueryError(res, "Listing sort order is invalid.");
 
     const owner = { seller: req.user.id };
     const approvedOrLegacy = {
@@ -640,37 +936,65 @@ export const getSellerAnimals = async (req, res) => {
             { reviewStatus: { $exists: false } }
         ]
     };
-    const statusFilters = {
-        active: { $and: [approvedOrLegacy, { availability: "available" }] },
-        pending: { reviewStatus: "pending" },
-        rejected: { reviewStatus: "rejected" },
-        reserved: { $and: [approvedOrLegacy, { availability: "reserved" }] },
-        sold: { $and: [approvedOrLegacy, { availability: "sold" }] },
-        inactive: { $and: [approvedOrLegacy, { availability: "inactive" }] }
+    const availableOrLegacy = {
+        $or: [
+            { availability: "available" },
+            { availability: { $exists: false } }
+        ]
     };
+    const notArchived = { archivedAt: null };
+    const statusFilters = {
+        active: { $and: [approvedOrLegacy, availableOrLegacy, notArchived] },
+        pending: { $and: [{ reviewStatus: "pending" }, notArchived] },
+        draft: { $and: [{ reviewStatus: "draft" }, notArchived] },
+        rejected: { $and: [{ reviewStatus: "rejected" }, notArchived] },
+        reserved: { $and: [approvedOrLegacy, { availability: "reserved" }, notArchived] },
+        sold: { $and: [approvedOrLegacy, { availability: "sold" }, notArchived] },
+        inactive: { $and: [approvedOrLegacy, { availability: "inactive" }, notArchived] },
+        archived: { archivedAt: { $ne: null } }
+    };
+    const summaryFilters = {
+        all: owner,
+        active: { $and: [owner, statusFilters.active] },
+        pending: { $and: [owner, statusFilters.pending] },
+        draft: { $and: [owner, statusFilters.draft] },
+        rejected: { $and: [owner, statusFilters.rejected] },
+        reserved: { $and: [owner, statusFilters.reserved] },
+        sold: { $and: [owner, statusFilters.sold] },
+        inactive: { $and: [owner, statusFilters.inactive] },
+        archived: { $and: [owner, statusFilters.archived] }
+    };
+    const filters = [owner];
+    if (status !== "all") filters.push(statusFilters[status]);
+    if (search) {
+        const expression = new RegExp(escapeRegex(search), "i");
+        filters.push({
+            $or: [
+                { title: expression },
+                { category: expression },
+                { breed: expression },
+                { location: expression }
+            ]
+        });
+    }
+    const filter = filters.length === 1 ? owner : { $and: filters };
 
     try {
-        const filter = status === "all"
-            ? owner
-            : { $and: [owner, statusFilters[status]] };
-        const [animals, total, counts] = await Promise.all([
+        const [animals, total, summaryResults] = await Promise.all([
             Animal.find(filter)
                 .populate("seller", sellerFields)
-                .sort({ updatedAt: -1, _id: -1 })
+                .sort(sorts[sortName])
                 .skip((page - 1) * limit)
                 .limit(limit)
                 .lean(),
             Animal.countDocuments(filter),
-            Promise.all([
-                Animal.countDocuments(owner),
-                Animal.countDocuments({ $and: [owner, statusFilters.active] }),
-                Animal.countDocuments({ $and: [owner, statusFilters.pending] }),
-                Animal.countDocuments({ $and: [owner, statusFilters.rejected] }),
-                Animal.countDocuments({ $and: [owner, statusFilters.reserved] }),
-                Animal.countDocuments({ $and: [owner, statusFilters.sold] }),
-                Animal.countDocuments({ $and: [owner, statusFilters.inactive] })
-            ])
+            Promise.all(Object.entries(summaryFilters).map(async ([name, summaryFilter]) => [
+                name,
+                await Animal.countDocuments(summaryFilter)
+            ]))
         ]);
+        const summary = Object.fromEntries(summaryResults);
+        const listingsWithCounts = await withSellerEnquiryCounts(animals);
 
         return res.status(200).json({
             success: true,
@@ -679,16 +1003,8 @@ export const getSellerAnimals = async (req, res) => {
             page,
             pages: Math.ceil(total / limit),
             limit,
-            summary: {
-                all: counts[0],
-                active: counts[1],
-                pending: counts[2],
-                rejected: counts[3],
-                reserved: counts[4],
-                sold: counts[5],
-                inactive: counts[6]
-            },
-            data: animals
+            summary,
+            data: listingsWithCounts
         });
     } catch (error) {
         console.error("Seller listings retrieval failed:", error);
@@ -708,11 +1024,12 @@ export const getSellerAnimal = async (req, res) => {
         const animal = await Animal.findOne({
             _id: req.params.id,
             seller: req.user.id
-        }).populate("seller", sellerFields);
+        }).populate("seller", sellerFields).lean();
         if (!animal) {
             return res.status(404).json({ success: false, message: "Listing not found." });
         }
-        return res.status(200).json({ success: true, data: animal });
+        const [listingWithCount] = await withSellerEnquiryCounts([animal]);
+        return res.status(200).json({ success: true, data: listingWithCount });
     } catch (error) {
         console.error("Seller listing retrieval failed:", error);
         return res.status(500).json({
@@ -758,8 +1075,12 @@ export const updateSellerAnimal = async (req, res) => {
         const parsed = await parseAnimalInput(sellerBody, files, { partial: true });
         if (parsed.error) return rejectUploadedListing(res, files, 400, parsed.error);
 
-        const locationFields = ["state", "district", "cityOrVillage"];
-        if (locationFields.some((field) => sellerBody[field] !== undefined)) {
+        const locationFields = ["state", "district", "cityOrVillage", "pinCode"];
+        const locationChanged = locationFields.some((field) =>
+            sellerBody[field] !== undefined &&
+            String(sellerBody[field] ?? "").trim() !== String(animal[field] ?? "").trim()
+        );
+        if (locationChanged) {
             const locationInput = {
                 state: parsed.input.state ?? animal.state,
                 district: parsed.input.district ?? animal.district,
@@ -773,10 +1094,11 @@ export const updateSellerAnimal = async (req, res) => {
 
         const primary = parsePrimaryImageIndex(req.body?.primaryImageIndex, nextImages.length);
         if (primary.error) return rejectUploadedListing(res, files, 400, primary.error);
+        const saveAsDraft = req.body?.saveAsDraft === "true";
         Object.assign(animal, parsed.input, {
             images: nextImages,
             image: nextImages[primary.index],
-            reviewStatus: "pending"
+            reviewStatus: saveAsDraft ? "draft" : "pending"
         });
         await animal.save();
 
@@ -785,7 +1107,9 @@ export const updateSellerAnimal = async (req, res) => {
             await removeUnreferencedImages(removedImages, animal._id),
             "updating"
         );
-        const message = warning || "Listing updated and submitted for review.";
+        const message = warning || (
+            saveAsDraft ? "Listing saved as a draft." : "Listing updated and submitted for review."
+        );
         return res.status(200).json({
             success: true,
             message,
@@ -797,14 +1121,21 @@ export const updateSellerAnimal = async (req, res) => {
     }
 };
 
-export const updateSellerAnimalAvailability = async (req, res) => {
+const updateOwnedSellerAnimalStatus = async (req, res, requestedStatus, { allowUnapproved = false } = {}) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({ success: false, message: "Listing ID is invalid." });
     }
-    const allowedAvailability = new Set(["available", "reserved", "sold", "inactive"]);
-    const availability = req.body?.availability;
-    if (!allowedAvailability.has(availability)) {
-        return res.status(400).json({ success: false, message: "Choose a valid availability status." });
+    const allowedStatuses = new Set([
+        "active",
+        "available",
+        "reserved",
+        "sold",
+        "inactive",
+        "archived",
+        "restore"
+    ]);
+    if (!allowedStatuses.has(requestedStatus)) {
+        return res.status(400).json({ success: false, message: "Choose a valid listing status." });
     }
 
     try {
@@ -815,17 +1146,46 @@ export const updateSellerAnimalAvailability = async (req, res) => {
         if (!animal) {
             return res.status(404).json({ success: false, message: "Listing not found." });
         }
-        animal.availability = availability;
+        if (requestedStatus === "archived") {
+            animal.archivedAt = animal.archivedAt || new Date();
+        } else if (requestedStatus === "restore") {
+            if (!animal.archivedAt) {
+                return res.status(409).json({ success: false, message: "This listing is not archived." });
+            }
+            animal.archivedAt = null;
+        } else {
+            if (
+                !allowUnapproved &&
+                ["pending", "draft", "rejected"].includes(animal.reviewStatus)
+            ) {
+                return res.status(409).json({
+                    success: false,
+                    message: "Only approved listings can change availability."
+                });
+            }
+            animal.availability = requestedStatus === "active" ? "available" : requestedStatus;
+            animal.archivedAt = null;
+        }
         await animal.save();
         return res.status(200).json({
             success: true,
-            message: "Listing availability updated.",
+            message: requestedStatus === "archived"
+                ? "Listing archived."
+                : requestedStatus === "restore"
+                    ? "Listing restored."
+                    : "Listing status updated.",
             data: animal
         });
     } catch (error) {
         return handleSellerListingFailure(res, error, {}, "update");
     }
 };
+
+export const updateSellerAnimalStatus = (req, res) =>
+    updateOwnedSellerAnimalStatus(req, res, req.body?.status);
+
+export const updateSellerAnimalAvailability = (req, res) =>
+    updateOwnedSellerAnimalStatus(req, res, req.body?.availability, { allowUnapproved: true });
 
 export const deleteSellerAnimal = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -839,6 +1199,17 @@ export const deleteSellerAnimal = async (req, res) => {
         });
         if (!animal) {
             return res.status(404).json({ success: false, message: "Listing not found." });
+        }
+        const [inquiryCount, purchaseRequestCount, reportCount] = await Promise.all([
+            ContactInquiry.countDocuments({ animal: animal._id }),
+            PurchaseRequest.countDocuments({ animal: animal._id }),
+            ListingReport.countDocuments({ animal: animal._id })
+        ]);
+        if (inquiryCount + purchaseRequestCount + reportCount > 0) {
+            return res.status(409).json({
+                success: false,
+                message: "This listing has buyer or report history and cannot be deleted. Archive it instead."
+            });
         }
         const removedImages = imageUrls(animal);
         await animal.deleteOne();

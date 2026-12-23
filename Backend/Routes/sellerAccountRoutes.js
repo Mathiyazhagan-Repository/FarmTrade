@@ -18,6 +18,14 @@ import {
 import { updateProfileImage } from "../Controllers/authController.js";
 import { authorize, protect } from "../Middlware/authMiddleware.js";
 import { uploadImage, uploadListingImages } from "../Middlware/uploadMiddleware.js";
+import {
+    createSellerAnimal,
+    deleteSellerAnimal,
+    getSellerAnimal,
+    getSellerAnimals,
+    updateSellerAnimal,
+    updateSellerAnimalStatus
+} from "../Controllers/animalController.js";
 
 const router = express.Router();
 
@@ -34,5 +42,11 @@ router.post("/onboarding", protect, createSellerOnboarding);
 router.get("/me", protect, getSellerAccount);
 router.put("/me", protect, updateSellerAccount);
 router.get("/status", protect, getSellerStatus);
+router.get("/listings", protect, authorize("seller"), getSellerAnimals);
+router.post("/listings", protect, authorize("seller"), uploadListingImages, createSellerAnimal);
+router.patch("/listings/:id/status", protect, authorize("seller"), updateSellerAnimalStatus);
+router.get("/listings/:id", protect, authorize("seller"), getSellerAnimal);
+router.put("/listings/:id", protect, authorize("seller"), uploadListingImages, updateSellerAnimal);
+router.delete("/listings/:id", protect, authorize("seller"), deleteSellerAnimal);
 
 export default router;

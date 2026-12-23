@@ -1,14 +1,27 @@
-import { SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal, X } from 'lucide-react'
 import FormField from './FormField'
 import Button from './Button'
 
-const FilterSidebar = ({ filters, onChange, categories, sellers, onClear, isOpen }) => {
-  const selectedCategory = categories.find((category) => category.name === filters.category)
+const FilterSidebar = ({ filters, onChange, categories, sellers, onClear, onClose, isOpen }) => {
+  const selectedCategory = categories.find((category) => (
+    category.name.toLowerCase() === filters.category.toLowerCase()
+  ))
 
   return (
-    <aside className={`filter-sidebar${isOpen ? ' is-open' : ''}`} aria-label="Listing filters">
+    <aside
+      className={`filter-sidebar${isOpen ? ' is-open' : ''}`}
+      aria-label="Listing filters"
+      aria-labelledby="listing-filters-title"
+      aria-modal={isOpen || undefined}
+      role={isOpen ? 'dialog' : undefined}
+    >
       <div className="filter-heading">
-        <h2><SlidersHorizontal size={19} aria-hidden="true" /> Filters</h2>
+        <h2 id="listing-filters-title"><SlidersHorizontal size={19} aria-hidden="true" /> Filters</h2>
+        {isOpen && (
+          <Button type="button" variant="ghost" className="filter-close" onClick={onClose} aria-label="Close filters">
+            <X size={18} aria-hidden="true" />
+          </Button>
+        )}
         <Button type="button" variant="ghost" className="filter-clear" onClick={onClear}>Clear all</Button>
       </div>
 
@@ -18,6 +31,23 @@ const FilterSidebar = ({ filters, onChange, categories, sellers, onClear, isOpen
           {categories.map((category) => <option value={category.name} key={category._id}>{category.name}</option>)}
         </select>
       </FormField>
+
+      {selectedCategory?.subcategories?.length > 0 && (
+        <FormField id="animal-subcategory" label="Subcategory">
+          <select
+            id="animal-subcategory"
+            name="subcategory"
+            className="form-control"
+            value={filters.subcategory}
+            onChange={onChange}
+          >
+            <option value="">All subcategories</option>
+            {selectedCategory.subcategories.map((subcategory) => (
+              <option value={subcategory} key={subcategory}>{subcategory}</option>
+            ))}
+          </select>
+        </FormField>
+      )}
 
       <FormField id="animal-breed" label="Breed">
         <input

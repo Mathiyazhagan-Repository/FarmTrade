@@ -90,7 +90,7 @@ test("seller dashboard aggregates only owned seller activity and marks unsupport
         return query([{
             _id: "request-1",
             message: "Please call me.",
-            status: "new",
+            status: "pending",
             createdAt: new Date(),
             buyer: { name: "Another buyer" },
             animal: { title: "Dairy cow" }

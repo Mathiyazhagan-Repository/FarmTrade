@@ -33,5 +33,6 @@ const listingReportSchema = new mongoose.Schema(
 );
 
 listingReportSchema.index({ status: 1, createdAt: -1 });
+listingReportSchema.index({ animal: 1 });
 
 export default mongoose.model("ListingReport", listingReportSchema);

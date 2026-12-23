@@ -7,11 +7,14 @@ import DashboardHeader from '../../Components/UI/DashboardHeader'
 import DashboardSidebar from '../../Components/UI/DashboardSidebar'
 import FormField from '../../Components/UI/FormField'
 import { ErrorState } from '../../Components/UI/Feedback'
+import Modal from '../../Components/UI/Modal'
 import formatCurrency from '../../Utils/formatCurrency'
+import getAnimalPriceUnitLabel from '../../Utils/getAnimalPriceUnitLabel'
 
 const emptyListing = {
   title: '',
   category: '',
+  subcategory: '',
   breed: '',
   color: '',
   description: '',
@@ -21,11 +24,16 @@ const emptyListing = {
   weightKg: '',
   healthDetails: '',
   vaccinationDetails: '',
+  feedingDetails: '',
+  additionalDetails: '',
   price: '',
+  priceUnit: 'animal',
+  quantity: 1,
   priceNegotiable: false,
   state: '',
   district: '',
   cityOrVillage: '',
+  pinCode: '',
   pickupLocation: '',
   location: '',
   availability: 'available',
@@ -38,6 +46,7 @@ const imageSource = (image) => image?.startsWith('http')
 const asListingFormData = (animal) => ({
   title: animal.title || '',
   category: animal.category || '',
+  subcategory: animal.subcategory || '',
   breed: animal.breed || '',
   color: animal.color || '',
   description: animal.description || '',
@@ -47,11 +56,16 @@ const asListingFormData = (animal) => ({
   weightKg: animal.weightKg ?? '',
   healthDetails: animal.healthDetails || '',
   vaccinationDetails: animal.vaccinationDetails || '',
+  feedingDetails: animal.feedingDetails || '',
+  additionalDetails: animal.additionalDetails || '',
   price: animal.price ?? '',
+  priceUnit: animal.priceUnit || 'animal',
+  quantity: animal.quantity ?? 1,
   priceNegotiable: Boolean(animal.priceNegotiable),
   state: animal.state || '',
   district: animal.district || '',
   cityOrVillage: animal.cityOrVillage || '',
+  pinCode: animal.pinCode || '',
   pickupLocation: animal.pickupLocation || '',
   location: animal.location || '',
   availability: animal.availability || 'available',
@@ -69,6 +83,9 @@ const SellerListingForm = () => {
   const [loading, setLoading] = useState(editing)
   const [loadingCategories, setLoadingCategories] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [savingAsDraft, setSavingAsDraft] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(null)
   const [error, setError] = useState('')
 
   const photoPreviewUrls = useMemo(
@@ -83,7 +100,7 @@ const SellerListingForm = () => {
   useEffect(() => {
     let active = true
     const requests = [api.get('/api/categories')]
-    if (editing) requests.push(api.get(`/animals/seller/${id}`))
+    if (editing) requests.push(api.get(`/api/seller/listings/${id}`))
 
     Promise.all(requests).then(([categoryResponse, animalResponse]) => {
       if (!active) return
@@ -153,29 +170,47 @@ const SellerListingForm = () => {
     })
   }
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault()
     if (gallery.length === 0 || gallery.length > 5) {
       setError('Add between one and five listing photos.')
       return
     }
 
+    setError('')
+    setPreviewOpen(true)
+  }
+
+  const submitListing = async (saveAsDraft = false) => {
+    if (saving) return
+
     const data = new FormData()
     Object.entries(formData).forEach(([key, value]) => {
       if (key === 'location') return
-      if (editing && !hasStructuredLocation && ['state', 'district', 'cityOrVillage'].includes(key)) return
+      if (editing && !hasStructuredLocation && ['state', 'district', 'cityOrVillage', 'pinCode'].includes(key)) return
       data.append(key, String(value))
     })
     data.append('existingImages', JSON.stringify(existingImages))
     data.append('primaryImageIndex', String(primaryImageIndex))
+    data.append('saveAsDraft', String(saveAsDraft))
     photos.forEach((photo) => data.append('images', photo))
 
     try {
       setSaving(true)
+      setSavingAsDraft(saveAsDraft)
+      setUploadProgress(null)
       setError('')
       const response = editing
-        ? await api.put(`/animals/seller/${id}`, data)
-        : await api.post('/animals/seller', data)
+        ? await api.put(`/api/seller/listings/${id}`, data, {
+          onUploadProgress: (event) => {
+            if (event.total) setUploadProgress(Math.round((event.loaded / event.total) * 100))
+          },
+        })
+        : await api.post('/api/seller/listings', data, {
+          onUploadProgress: (event) => {
+            if (event.total) setUploadProgress(Math.round((event.loaded / event.total) * 100))
+          },
+        })
       navigate('/seller/listings', {
         state: {
           notice: response.data.message || (editing ? 'Listing updated.' : 'Listing submitted for review.'),
@@ -183,10 +218,16 @@ const SellerListingForm = () => {
         },
       })
     } catch (requestError) {
+      setUploadProgress(null)
       setError(requestError.response?.data?.message || 'The listing could not be saved.')
     } finally {
       setSaving(false)
+      setSavingAsDraft(false)
     }
+  }
+
+  const closePreview = () => {
+    if (!saving) setPreviewOpen(false)
   }
 
   if (loading || loadingCategories) {
@@ -200,6 +241,7 @@ const SellerListingForm = () => {
   const locationPreview = [formData.cityOrVillage, formData.district, formData.state]
     .filter(Boolean)
     .join(', ') || formData.location
+  const pinCodePreview = formData.pinCode ? `PIN ${formData.pinCode}` : ''
   const hasStructuredLocation = [formData.state, formData.district, formData.cityOrVillage].some(Boolean)
 
   return (
@@ -239,6 +281,9 @@ const SellerListingForm = () => {
                     )}
                     {categories.map((category) => <option value={category.name} key={category._id}>{category.name}</option>)}
                   </select>
+                </FormField>
+                <FormField id="subcategory" label="Subcategory" hint="Optional. Add a useful type, such as dairy or meat.">
+                  <input className="form-control" id="subcategory" name="subcategory" autoComplete="off" maxLength={80} value={formData.subcategory} onChange={handleChange} />
                 </FormField>
                 <FormField id="breed" label="Breed">
                   <input className="form-control" id="breed" name="breed" list="seller-animal-breeds" autoComplete="off" maxLength={100} value={formData.breed} onChange={handleChange} />
@@ -293,6 +338,16 @@ const SellerListingForm = () => {
                     <textarea className="form-control" id="vaccinationDetails" name="vaccinationDetails" autoComplete="off" maxLength={1000} value={formData.vaccinationDetails} onChange={handleChange} />
                   </FormField>
                 </div>
+                <div className="form-grid-full">
+                  <FormField id="feedingDetails" label="Feeding information" hint="Optional. Describe the animal’s regular feed.">
+                    <textarea className="form-control" id="feedingDetails" name="feedingDetails" autoComplete="off" maxLength={1000} value={formData.feedingDetails} onChange={handleChange} />
+                  </FormField>
+                </div>
+                <div className="form-grid-full">
+                  <FormField id="additionalDetails" label="Additional animal details" hint="Optional. Add useful details specific to this animal.">
+                    <textarea className="form-control" id="additionalDetails" name="additionalDetails" autoComplete="off" maxLength={1000} value={formData.additionalDetails} onChange={handleChange} />
+                  </FormField>
+                </div>
               </div>
             </section>
 
@@ -306,6 +361,17 @@ const SellerListingForm = () => {
               <div className="form-grid">
                 <FormField id="price" label="Price in rupees">
                   <input className="form-control" id="price" name="price" autoComplete="off" type="number" min="1" max="1000000000" inputMode="numeric" value={formData.price} onChange={handleChange} required />
+                </FormField>
+                <FormField id="priceUnit" label="Price applies to">
+                  <select className="form-control" id="priceUnit" name="priceUnit" autoComplete="off" value={formData.priceUnit} onChange={handleChange} required>
+                    <option value="animal">Per animal</option>
+                    <option value="pair">Per pair</option>
+                    <option value="kg">Per kilogram</option>
+                    <option value="lot">Total for the full lot</option>
+                  </select>
+                </FormField>
+                <FormField id="quantity" label="Quantity available" hint="Number of animals in this listing.">
+                  <input className="form-control" id="quantity" name="quantity" autoComplete="off" type="number" min="1" max="9999" step="1" inputMode="numeric" value={formData.quantity} onChange={handleChange} required />
                 </FormField>
                 <FormField id="availability" label="Availability">
                   <select className="form-control" id="availability" name="availability" autoComplete="off" value={formData.availability} onChange={handleChange}>
@@ -342,6 +408,9 @@ const SellerListingForm = () => {
                 <FormField id="cityOrVillage" label="City or village">
                   <input className="form-control" id="cityOrVillage" name="cityOrVillage" autoComplete="off" maxLength={100} value={formData.cityOrVillage} onChange={handleChange} required={!editing || hasStructuredLocation} />
                 </FormField>
+                <FormField id="pinCode" label="PIN code" hint="Enter the six-digit PIN code for the farm.">
+                  <input className="form-control" id="pinCode" name="pinCode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} pattern="[1-9][0-9]{5}" title="Enter a valid six-digit Indian PIN code." value={formData.pinCode} onChange={handleChange} required={!editing} />
+                </FormField>
                 <FormField id="pickupLocation" label="Pickup location" hint="Optional, for example, the farm gate or a nearby market.">
                   <input className="form-control" id="pickupLocation" name="pickupLocation" autoComplete="off" maxLength={200} value={formData.pickupLocation} onChange={handleChange} />
                 </FormField>
@@ -356,7 +425,7 @@ const SellerListingForm = () => {
             {error && <p className="form-error seller-form-error" role="alert">{error}</p>}
             <div className="seller-form-actions">
               <Button type="submit" disabled={saving}>
-                {saving ? 'Saving listing…' : editing ? 'Save changes for review' : 'Submit for review'}
+                {editing ? 'Review changes' : 'Preview listing'}
               </Button>
               <Button type="button" variant="secondary" onClick={() => navigate('/seller/listings')}>Cancel</Button>
             </div>
@@ -384,7 +453,7 @@ const SellerListingForm = () => {
                       aria-label={`Set photo ${index + 1} as primary`}
                       aria-pressed={index === primaryImageIndex}
                     >
-                      <img src={photo.url} alt="" />
+                      <img src={photo.url} alt="" width="160" height="120" />
                       {index === primaryImageIndex && <span><Star size={13} fill="currentColor" aria-hidden="true" /> Primary</span>}
                     </button>
                     <button
@@ -422,13 +491,100 @@ const SellerListingForm = () => {
                   <span>{formData.category || 'Animal type'}</span>
                   <h3>{formData.title || 'Your listing title'}</h3>
                 </div>
-                <strong>{formData.price ? formatCurrency(formData.price) : 'Price'}</strong>
+                <div className="seller-live-preview-price">
+                  <strong>{formData.price ? formatCurrency(formData.price) : 'Price'}</strong>
+                  <small>{getAnimalPriceUnitLabel(formData.priceUnit)}</small>
+                </div>
               </div>
               <p><MapPin size={15} aria-hidden="true" />{locationPreview || 'Farm location'}</p>
+              {Number(formData.quantity) > 1 && <small>{formData.quantity} animals available</small>}
               {formData.priceNegotiable && <small>Price negotiable</small>}
             </section>
           </aside>
         </div>
+        <Modal
+          open={previewOpen}
+          title="Review your listing"
+          description="Check the details buyers will see before you submit."
+          onClose={closePreview}
+          centered
+          wide
+          closeDisabled={saving}
+        >
+          <div className="seller-listing-review">
+            <div className="seller-review-photo">
+              {primaryImage && (
+                <img
+                  src={primaryImage.url}
+                  alt={formData.title ? `${formData.title} primary listing photo` : 'Primary listing photo'}
+                  width="640"
+                  height="474"
+                />
+              )}
+              <span>{gallery.length} {gallery.length === 1 ? 'photo' : 'photos'} in listing. Primary photo selected.</span>
+            </div>
+            <div className="seller-review-content">
+              <p className="seller-review-category">
+                {[formData.category, formData.subcategory].filter(Boolean).join(', ') || 'Animal type'}
+              </p>
+              <h3>{formData.title || 'Untitled listing'}</h3>
+              <p className="seller-review-price">
+                {formData.price ? formatCurrency(formData.price) : 'Price not set'}
+                <small>{getAnimalPriceUnitLabel(formData.priceUnit)}</small>
+              </p>
+              <p className="seller-review-location">
+                {[locationPreview, pinCodePreview].filter(Boolean).join(', ') || 'Farm location not set'}
+              </p>
+              <dl className="seller-review-facts">
+                {[
+                  ['Breed', formData.breed],
+                  ['Age', formData.age],
+                  ['Gender', formData.gender === 'unspecified' ? '' : formData.gender],
+                  ['Weight', formData.weightKg ? `${formData.weightKg} kg` : ''],
+                  ['Quantity', `${formData.quantity || 1} ${Number(formData.quantity) === 1 ? 'animal' : 'animals'}`],
+                ].filter(([, value]) => value).map(([label, value]) => (
+                  <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+                ))}
+              </dl>
+              {[
+                ['Description', formData.description],
+                ['Health information', formData.healthDetails],
+                ['Vaccination details', formData.vaccinationDetails],
+                ['Feeding information', formData.feedingDetails],
+                ['Additional animal details', formData.additionalDetails],
+              ].filter(([, value]) => value.trim()).map(([label, value]) => (
+                <section className="seller-review-copy" key={label}>
+                  <h4>{label}</h4>
+                  <p>{value}</p>
+                </section>
+              ))}
+            </div>
+          </div>
+          {error && <p className="form-error seller-review-error" role="alert">{error}</p>}
+          {saving && (
+            <div className="seller-upload-progress" role="status" aria-live="polite">
+              <span>
+                {photos.length && uploadProgress !== 100
+                  ? `Uploading listing photos${uploadProgress === null ? '…' : `… ${uploadProgress}%`}`
+                  : 'Saving listing…'}
+              </span>
+              {photos.length > 0 && (
+                <progress aria-label="Listing photo upload progress" value={uploadProgress ?? undefined} max="100" />
+              )}
+            </div>
+          )}
+          <div className="seller-listing-review-actions">
+            <Button type="button" variant="secondary" onClick={closePreview} disabled={saving}>Back to editing</Button>
+            <Button type="button" variant="secondary" onClick={() => submitListing(true)} disabled={saving}>
+              {saving && savingAsDraft ? 'Saving draft…' : 'Save as draft'}
+            </Button>
+            <Button type="button" onClick={() => submitListing(false)} disabled={saving}>
+              {saving && !savingAsDraft
+                ? 'Submitting…'
+                : editing ? 'Save changes for review' : 'Submit for review'}
+            </Button>
+          </div>
+        </Modal>
       </main>
     </div>
   )

@@ -40,6 +40,32 @@ These authenticated routes are limited to regular user accounts. The backend der
 
 Email changes remain unavailable because email verification is not configured. Deactivation retains the account and its data; contact FarmTrade support to restore access.
 
+## Favorites
+
+Favorites require an authenticated session. The backend always uses the signed-in account as the owner; clients cannot provide or change a favorite's owner.
+
+- `GET /api/favorites` lists the signed-in account's saved listings. Deleted, archived, inactive, or unapproved listings are returned with `animal: null` so users can remove stale saves.
+- `POST /api/favorites/:animalId` saves an available public listing. Repeated requests are idempotent and do not create duplicate favorites.
+- `DELETE /api/favorites/:animalId` removes only the signed-in account's favorite and succeeds if it was already removed.
+
+The `Favorite` collection has a unique compound index on `{ user, animal }` and a user/date index for listing favorites.
+Provision these indexes during deployment if automatic Mongoose index creation is disabled.
+
+## Buyer enquiries
+
+Enquiries are purchase requests attached to a public, available listing. Buyers can see only their own enquiries; sellers can see and update enquiries for their listings. A buyer cannot enquire about their own listing.
+
+- `POST /api/enquiries` with `{ "animalId": "<listing-id>", "message": "..." }` submits an enquiry with a message of 10–1,000 characters.
+- `GET /api/enquiries/my` lists enquiries submitted by the signed-in buyer.
+- `GET /api/enquiries/:id` returns an enquiry only to its buyer or listing seller.
+- `PUT /api/enquiries/:id/cancel` lets the buyer cancel a pending enquiry.
+- `GET /api/enquiries/seller` lists enquiries for the signed-in active seller.
+- `PUT /api/enquiries/:id/respond` lets the seller reply, accept, reject, or close an enquiry. A reply is required when moving to `responded`.
+
+The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; `responded` may move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and any seller response.
+
+An open buyer/listing pair is protected by a partial unique index, so duplicate pending, responded, or accepted enquiries cannot be created. Before provisioning the index on existing data, resolve any duplicate open requests. Admin review state is stored separately from seller/buyer lifecycle status.
+
 ## Seller profile management
 
 Seller profile routes require an authenticated active seller. The backend derives the seller identity from the verified session and never accepts an owner ID from the client.
@@ -54,6 +80,18 @@ Seller profile routes require an authenticated active seller. The backend derive
 - `DELETE /api/seller/business/images` removes an owned image using `{ "imagePath": "/uploads/<filename>" }`.
 
 Image uploads accept JPEG, PNG, WebP, or GIF files up to 5 MB each. Changes to approved business identity and location details remain pending until an administrator reviews them; existing approved values stay in use in the meantime. Farm description, livestock specializations, and experience can be updated directly. Older active sellers can complete missing profile fields from their approved account details without losing seller access; newly supplied sensitive details still require review.
+
+## Seller livestock listings
+
+Seller listings reuse the shared `Animal` model and require an authenticated active seller. The backend assigns ownership from the verified session, accepts up to five validated photos, and submits new or edited listings for review.
+
+- `POST /api/seller/listings` creates a listing with multipart form data. Send `saveAsDraft=true` to save a complete listing as a draft instead of submitting it for review.
+- `GET /api/seller/listings` lists the signed-in seller's listings. It supports `status`, `search`, `sort`, `page`, and `limit`; valid sorts are `updated`, `newest`, `oldest`, `price_asc`, `price_desc`, and `title_asc`.
+- `GET`, `PUT`, and `DELETE /api/seller/listings/:id` access only listings owned by the signed-in seller.
+- `PATCH /api/seller/listings/:id/status` accepts `active`, `reserved`, `sold`, `inactive`, `archived`, or `restore`. Archiving hides a listing from the public marketplace; restoring it retains its previous availability.
+- The legacy `/animals/seller` routes remain available for existing clients.
+
+Listings support an optional subcategory, quantity, price unit, PIN code, feeding information, and additional animal details. Seller submissions require a six-digit Indian PIN code. Upload up to five JPEG, PNG, WebP, or GIF photos, 5 MB each. Price units are per animal, per pair, per kilogram, or for the full lot. Drafts retain these listing details and photos but are not published; the existing required listing fields still apply. Edited listings are resubmitted for review unless saved as a draft. Per-listing enquiry counts combine seller inquiries and purchase requests. Deletion is blocked when a listing has inquiry, purchase-request, or report history; sellers can archive it instead.
 
 ## Homepage marketplace data
 
@@ -72,3 +110,44 @@ The public homepage uses live marketplace data and does not rely on sample listi
 
 Popular listings require buyer-request data. The homepage shows an explanatory empty
 state until buyers have sent requests in the 90-day window.
+
+## Marketplace search and filters
+
+`GET /api/animals` (also available at the legacy `/animals` path) performs search,
+filtering, sorting, and pagination in MongoDB. Search matches animal title, category,
+breed, location, and description keywords. Supported query parameters include:
+
+- `search`, `category`, `subcategory`, `breed`, `location`, `gender`, and `availability`
+- `minPrice`, `maxPrice`, `minAgeMonths`, `maxAgeMonths`, `minWeight`, and `maxWeight`
+- `page`, `limit` (maximum 50), and `sort`
+
+Sort values are `newest`, `oldest`, `relevant`, `price_asc`, `price_desc`, `age_asc`,
+`weight_asc`, `weight_desc`, and `title_asc`. Relevance sorting requires a search term.
+Invalid ranges, unsupported sort values, invalid IDs, and oversized inputs return a
+validation error rather than silently changing the query.
+
+The `Animal` schema defines a weighted text index for keyword search and compound
+indexes for common price, age, category, and availability queries. If automatic index
+creation is disabled in production, provision the schema indexes before deploying
+keyword search.
+
+## Public listing details
+
+- `GET /animals/:id` (also `/api/animals/:id`) returns approved public listings,
+  including reserved or sold listings so their status can be shown. Invalid IDs return
+  `400`; missing, inactive, archived, or unapproved listings return `404`.
+- `GET /animals/:id/similar` returns up to 12 available public listings sharing the
+  current listing's category, breed, or location.
+
+The public detail response includes seller name and business profile fields only; it
+does not include private seller email or phone information. Buyer enquiries continue
+through the FarmTrade inquiry workflow.
+
+## Admin marketplace inbox notifications
+
+The admin notification bell uses the protected inbox endpoint:
+
+- `GET /api/inquiries/admin/notifications` returns counts and the five most recent
+  inquiries, purchase requests, and listing reports with `new` or `in_review` status.
+- The notification count reflects open inbox work and decreases when an item is
+  closed, resolved, or dismissed. It does not maintain a separate read history.

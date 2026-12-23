@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BadgeCheck, Search, ShieldCheck, Sprout, Wheat } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
@@ -8,11 +8,14 @@ import BrowseListings from '../../Components/FeaturedListings/BrowseListings'
 import RecommendedListings from '../../Components/FeaturedListings/RecommendedListings'
 import Hero from '../../Components/Hero/Hero'
 import HomeSectionError from '../../Components/Home/HomeSectionError'
+import MarketplaceLocations from '../../Components/Home/MarketplaceLocations'
 import SellerCard from '../../Components/UI/SellerCard'
 import { EmptyState } from '../../Components/UI/Feedback'
+import './HomePage.css'
 
-const Home = ({ favorites, setFavorites }) => {
+const Home = ({ favorites, onToggleFavorite }) => {
   const navigate = useNavigate()
+  const homePageRef = useRef(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [sellers, setSellers] = useState([])
   const [testimonials, setTestimonials] = useState([])
@@ -21,6 +24,37 @@ const Home = ({ favorites, setFavorites }) => {
   const [sellerError, setSellerError] = useState('')
   const [storyError, setStoryError] = useState('')
   const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const homePage = homePageRef.current
+    if (
+      !homePage ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      typeof IntersectionObserver === 'undefined'
+    ) return undefined
+
+    const sections = Array.from(homePage.querySelectorAll(
+      ':scope > .home-band, :scope > .marketplace-story-section, :scope > .faq-preview',
+    ))
+    const footer = document.querySelector('.site-footer-home')
+    if (footer) sections.push(footer)
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        entry.target.classList.toggle('is-in-view', entry.isIntersecting)
+      })
+    }, { threshold: 0.08, rootMargin: '0px 0px -36px 0px' })
+
+    homePage.classList.add('home-motion-ready')
+    footer?.classList.add('home-motion-ready')
+    sections.forEach((section) => observer.observe(section))
+
+    return () => {
+      observer.disconnect()
+      sections.forEach((section) => section.classList.remove('is-in-view'))
+      homePage.classList.remove('home-motion-ready')
+      footer?.classList.remove('home-motion-ready')
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -58,10 +92,14 @@ const Home = ({ favorites, setFavorites }) => {
   }
 
   return (
-    <div className="home-page">
+    <div className="home-page" ref={homePageRef}>
       <Hero searchTerm={searchTerm} setSearchTerm={setSearchTerm} onSearch={startSearch} />
       <div className="home-band home-category-band">
         <Categories />
+      </div>
+
+      <div className="home-band home-location-band">
+        <MarketplaceLocations />
       </div>
 
       <div className="home-band home-featured-band">
@@ -71,7 +109,20 @@ const Home = ({ favorites, setFavorites }) => {
           kicker="Selected by FarmTrade"
           description="Listings selected by our marketplace team."
           favorites={favorites}
-          setFavorites={setFavorites}
+          onToggleFavorite={onToggleFavorite}
+        />
+      </div>
+      <div className="home-band home-popular-band">
+        <BrowseListings
+          endpoint="/animals/popular?limit=4"
+          title="Popular livestock"
+          kicker="Sought after by buyers"
+          description="Ranked by unique buyers who sent a request in the past 90 days."
+          emptyTitle="Buyer interest will appear here"
+          emptyDescription="Available listings with buyer requests from the past 90 days will show up here."
+          fallbackToRecent
+          favorites={favorites}
+          onToggleFavorite={onToggleFavorite}
         />
       </div>
       <div className="home-band home-recent-band">
@@ -80,11 +131,12 @@ const Home = ({ favorites, setFavorites }) => {
           title="Recently added"
           kicker="Fresh from the farm"
           favorites={favorites}
-          setFavorites={setFavorites}
+          onToggleFavorite={onToggleFavorite}
+          loadMore
         />
       </div>
       <div className="home-band home-recommended-band">
-        <RecommendedListings favorites={favorites} setFavorites={setFavorites} />
+        <RecommendedListings favorites={favorites} onToggleFavorite={onToggleFavorite} />
       </div>
 
       <div className="home-band home-sellers-band">

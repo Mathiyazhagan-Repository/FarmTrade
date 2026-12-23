@@ -11,7 +11,7 @@ import { EmptyState, ErrorState, LoadingSkeleton } from '../../Components/UI/Fee
 
 const pageSize = 12
 
-const SellerProfile = ({ favorites, setFavorites }) => {
+const SellerProfile = ({ favorites, onToggleFavorite }) => {
   const { id } = useParams()
   const [profile, setProfile] = useState(null)
   const [page, setPage] = useState(1)
@@ -78,7 +78,7 @@ const SellerProfile = ({ favorites, setFavorites }) => {
           <>
             <div className="listing-grid browse-listing-grid">
               {listings.map((animal) => (
-                <ListingCard key={animal._id} animal={animal} favorites={favorites} setFavorites={setFavorites} />
+                <ListingCard key={animal._id} animal={animal} favorites={favorites} onToggleFavorite={onToggleFavorite} />
               ))}
             </div>
             <Pagination page={page} pageSize={pageSize} total={pagination.total} onPageChange={setPage} />

@@ -48,11 +48,15 @@ const Categories = () => {
   }, [attempt])
 
   return (
-    <section id="categories" className="section-shell category-section">
+    <section
+      id="categories"
+      className="section-shell category-section"
+      aria-labelledby="marketplace-categories-heading"
+    >
       <div className="section-heading">
         <div>
           <p className="section-kicker">Find your market</p>
-          <h2>Browse by animal</h2>
+          <h2 id="marketplace-categories-heading">Browse by animal</h2>
         </div>
         <p>Start with the kind of livestock you are looking for.</p>
       </div>

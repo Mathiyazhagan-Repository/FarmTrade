@@ -92,7 +92,7 @@ const findRecentInquiries = (sellerId) =>
 
 const findRecentPurchaseRequests = (sellerId) =>
     PurchaseRequest.find({ seller: sellerId })
-        .select("message status createdAt buyer animal")
+        .select("message status sellerResponse createdAt buyer animal")
         .populate("buyer", "name")
         .populate("animal", "title")
         .sort({ createdAt: -1, _id: -1 })
@@ -166,7 +166,7 @@ export const getSellerDashboard = async (req, res) => {
         total: { $sum: 1 },
         pending: {
             $sum: {
-                $cond: [{ $in: ["$status", ["new", "in_review"]] }, 1, 0]
+                $cond: [{ $in: ["$status", ["new", "in_review", "pending"]] }, 1, 0]
             }
         }
     };

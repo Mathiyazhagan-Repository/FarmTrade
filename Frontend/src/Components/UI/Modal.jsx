@@ -1,7 +1,17 @@
 import { useEffect, useId, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
-const Modal = ({ open, title, description, onClose, children }) => {
+const Modal = ({
+  open,
+  title,
+  description,
+  onClose,
+  children,
+  centered = false,
+  wide = false,
+  closeDisabled = false,
+}) => {
   const dialogRef = useRef(null)
   const closeRef = useRef(onClose)
   const titleId = useId()
@@ -53,16 +63,16 @@ const Modal = ({ open, title, description, onClose, children }) => {
 
   if (!open) return null
 
-  return (
+  return createPortal(
     <div
-      className="modal-scrim"
+      className={`modal-scrim${centered ? ' modal-scrim-centered' : ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
       <section
         ref={dialogRef}
-        className="modal-panel"
+        className={`modal-panel${centered ? ' modal-panel-centered' : ''}${wide ? ' modal-panel-wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -74,13 +84,14 @@ const Modal = ({ open, title, description, onClose, children }) => {
             <h2 id={titleId}>{title}</h2>
             {description && <p id={descriptionId}>{description}</p>}
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Close dialog">
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close dialog" disabled={closeDisabled}>
             <X size={20} aria-hidden="true" />
           </button>
         </div>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body
   )
 }
 

@@ -93,10 +93,15 @@ const SellerApplications = () => {
               <div className="seller-application-heading">
                 <div>
                   <p className="section-kicker">Submitted {formatDate(application.sellerApplication.submittedAt)}</p>
+                  <p className="seller-application-kind">
+                    {application.reviewType === 'business_update' ? 'Business information change' : 'New seller application'}
+                  </p>
                   <h2>{application.sellerApplication.businessName}</h2>
                   <p>{application.name}</p>
                 </div>
-                <span className="application-status-label">Pending review</span>
+                <span className="application-status-label">
+                  {application.reviewType === 'business_update' ? 'Seller remains active' : 'Pending review'}
+                </span>
               </div>
               <dl className="seller-application-details">
                 <div><dt>Email</dt><dd>{application.email}</dd></div>
@@ -110,6 +115,17 @@ const SellerApplications = () => {
                   </div>
                 )}
               </dl>
+              {application.currentBusiness && (
+                <section className="seller-application-current" aria-label="Currently approved business information">
+                  <h3>Currently approved information</h3>
+                  <dl className="seller-application-details">
+                    <div><dt>Farm name</dt><dd>{application.currentBusiness.businessName || 'Not provided'}</dd></div>
+                    <div><dt>Business phone</dt><dd>{application.currentBusiness.phone || 'Not provided'}</dd></div>
+                    <div><dt>Location</dt><dd>{application.currentBusiness.location || 'Not provided'}</dd></div>
+                    <div><dt>Address</dt><dd>{application.currentBusiness.address || 'Not provided'}</dd></div>
+                  </dl>
+                </section>
+              )}
               <div className="seller-application-actions">
                 <Button
                   type="button"
@@ -136,11 +152,19 @@ const SellerApplications = () => {
 
       <ConfirmationDialog
         open={Boolean(selectedApplication)}
-        title={decision === 'approve' ? 'Approve seller application?' : 'Reject seller application?'}
+        title={selectedApplication?.reviewType === 'business_update'
+          ? decision === 'approve' ? 'Approve business changes?' : 'Reject business changes?'
+          : decision === 'approve' ? 'Approve seller application?' : 'Reject seller application?'}
         description={selectedApplication
-          ? `${selectedApplication.sellerApplication.businessName} will ${decision === 'approve' ? 'receive seller access' : 'remain a buyer'}.`
+          ? selectedApplication.reviewType === 'business_update'
+            ? decision === 'approve'
+              ? `The approved business information for ${selectedApplication.sellerApplication.businessName} will be updated.`
+              : `The submitted changes for ${selectedApplication.sellerApplication.businessName} will be discarded. The seller stays active.`
+            : `${selectedApplication.sellerApplication.businessName} will ${decision === 'approve' ? 'receive seller access' : 'remain a buyer'}.`
           : ''}
-        confirmLabel={decision === 'approve' ? 'Approve seller' : 'Reject application'}
+        confirmLabel={selectedApplication?.reviewType === 'business_update'
+          ? decision === 'approve' ? 'Approve changes' : 'Reject changes'
+          : decision === 'approve' ? 'Approve seller' : 'Reject application'}
         confirmingLabel={decision === 'approve' ? 'Approving…' : 'Rejecting…'}
         isConfirming={Boolean(reviewingId)}
         onCancel={() => !reviewingId && setSelectedApplication(null)}

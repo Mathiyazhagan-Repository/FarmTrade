@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, LoadingSkeleton } from '../../Components/UI/Fee
 import formatCurrency from '../../Utils/formatCurrency'
 import SellerDashboard from './SellerDashboard'
 
-const MarketplaceDashboard = ({ favorites }) => {
+const MarketplaceDashboard = ({ favorites, favoritesCount = favorites.length }) => {
   const navigate = useNavigate()
   const role = localStorage.getItem('role') || 'user'
   const [animals, setAnimals] = useState([])
@@ -78,7 +78,7 @@ const MarketplaceDashboard = ({ favorites }) => {
           <article className="dashboard-stat">
             <span className="stat-icon stat-icon-gold"><Heart size={20} aria-hidden="true" /></span>
             <p>Saved favorites</p>
-            <strong>{favorites.length}</strong>
+            <strong>{favoritesCount}</strong>
           </article>
         </div>
 

@@ -23,17 +23,67 @@ const purchaseRequestSchema = new mongoose.Schema(
             maxlength: 1000,
             default: ""
         },
+        sellerResponse: {
+            type: String,
+            trim: true,
+            maxlength: 1000,
+            default: ""
+        },
         status: {
             type: String,
-            enum: ["new", "in_review", "closed"],
-            default: "new"
-        }
+            enum: ["new", "in_review", "pending", "responded", "accepted", "rejected", "cancelled", "closed"],
+            default: "pending"
+        },
+        reviewStatus: {
+            type: String,
+            enum: ["new", "in_review", "closed"]
+        },
+        statusHistory: [{
+            status: {
+                type: String,
+                enum: ["pending", "responded", "accepted", "rejected", "cancelled", "closed"],
+                required: true
+            },
+            actor: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "User",
+                required: true
+            },
+            actorRole: {
+                type: String,
+                enum: ["buyer", "seller"],
+                required: true
+            },
+            message: {
+                type: String,
+                trim: true,
+                maxlength: 1000,
+                default: ""
+            },
+            createdAt: {
+                type: Date,
+                default: Date.now
+            }
+        }]
     },
     { timestamps: true }
 );
 
+purchaseRequestSchema.index(
+    { animal: 1, buyer: 1 },
+    {
+        unique: true,
+        name: "unique_open_enquiry_per_buyer_listing",
+        partialFilterExpression: {
+            status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+        }
+    }
+);
 purchaseRequestSchema.index({ status: 1, createdAt: -1 });
-purchaseRequestSchema.index({ animal: 1, buyer: 1 });
+purchaseRequestSchema.index({ reviewStatus: 1, createdAt: -1 });
+purchaseRequestSchema.index({ animal: 1, createdAt: -1 });
 purchaseRequestSchema.index({ seller: 1, status: 1, createdAt: -1 });
+purchaseRequestSchema.index({ buyer: 1, createdAt: -1 });
+purchaseRequestSchema.index({ seller: 1, animal: 1 });
 
 export default mongoose.model("PurchaseRequest", purchaseRequestSchema);

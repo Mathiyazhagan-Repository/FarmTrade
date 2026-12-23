@@ -4,7 +4,8 @@ const SearchBar = ({
   searchTerm,
   setSearchTerm,
   onSubmit,
-  placeholder = 'Search animals, breeds or locations',
+  placeholder = 'Search animals, breeds or locations…',
+  suggestions = [],
 }) => {
   return (
     <form
@@ -25,7 +26,15 @@ const SearchBar = ({
         onChange={(event) => setSearchTerm(event.target.value)}
         placeholder={placeholder}
         autoComplete="off"
+        aria-autocomplete={suggestions.length ? 'list' : undefined}
+        list={suggestions.length ? 'marketplace-search-suggestions' : undefined}
+        maxLength={100}
       />
+      {suggestions.length > 0 && (
+        <datalist id="marketplace-search-suggestions">
+          {suggestions.map((suggestion) => <option value={suggestion} key={suggestion} />)}
+        </datalist>
+      )}
       {searchTerm && (
         <button type="button" className="icon-button search-clear" onClick={() => setSearchTerm('')} aria-label="Clear search">
           <X size={18} aria-hidden="true" />

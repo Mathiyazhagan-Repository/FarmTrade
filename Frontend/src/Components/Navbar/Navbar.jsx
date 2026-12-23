@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
+  Bell,
   Heart,
   LayoutDashboard,
   LogOut,
@@ -46,14 +47,14 @@ const adminLinks = [
   { label: 'Sellers', to: '/admin/sellers', Icon: Store },
   { label: 'Orders', Icon: ShoppingBag, soon: true },
   { label: 'Categories', to: '/admin/categories', Icon: Package },
-  { label: 'Marketplace inbox', to: '/admin/inbox', Icon: MessageCircle },
+  { label: 'Marketplace inbox', to: '/admin/inbox', Icon: Bell, notification: true },
   { label: 'Customer stories', to: '/admin/testimonials', Icon: Wheat },
   { label: 'Settings', Icon: Settings, soon: true },
 ]
 
-const WorkspaceLinks = ({ items, onNavigate }) => (
+const WorkspaceLinks = ({ items, onNavigate, notificationCount = 0 }) => (
   <>
-    {items.map(({ label, to, Icon, soon, anchor }) => (
+    {items.map(({ label, to, Icon, soon, anchor, notification }) => (
       soon ? (
         <span className="workspace-link is-disabled" key={label} aria-disabled="true">
           <Icon size={17} aria-hidden="true" />
@@ -64,6 +65,9 @@ const WorkspaceLinks = ({ items, onNavigate }) => (
         <Link to={to} className="workspace-link" key={label} onClick={onNavigate}>
           <Icon size={17} aria-hidden="true" />
           <span>{label}</span>
+          {notification && notificationCount > 0 && (
+            <span className="workspace-link-notification-count">{notificationCount > 99 ? '99+' : notificationCount}</span>
+          )}
         </Link>
       ) : (
         <NavLink
@@ -75,23 +79,33 @@ const WorkspaceLinks = ({ items, onNavigate }) => (
         >
           <Icon size={17} aria-hidden="true" />
           <span>{label}</span>
+          {notification && notificationCount > 0 && (
+            <span className="workspace-link-notification-count">{notificationCount > 99 ? '99+' : notificationCount}</span>
+          )}
         </NavLink>
       )
     ))}
   </>
 )
 
-const Navbar = ({ favorites = [] }) => {
+const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const navigate = useNavigate()
   const location = useLocation()
   const workspaceRef = useRef(null)
+  const notificationsRef = useRef(null)
+  const notificationsLoadedRef = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [isScrolled, setIsScrolled] = useState(false)
   const [session, setSession] = useState(getSession)
+  const [adminNotifications, setAdminNotifications] = useState({ total: 0, recent: [] })
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
+  const [notificationsError, setNotificationsError] = useState('')
   const token = session?.token
   const name = session?.name
   const role = session?.role || 'user'
+  const notificationCount = adminNotifications.total
   const workspaceItems = role === 'admin' ? adminLinks : role === 'seller' ? sellerLinks : buyerLinks
-  const profilePath = role === 'user' ? '/account' : '/profile'
+  const profilePath = role === 'user' ? '/account' : role === 'seller' ? '/seller/profile' : '/profile'
 
   useEffect(() => {
     const refreshSession = () => setSession(getSession())
@@ -102,6 +116,46 @@ const Navbar = ({ favorites = [] }) => {
       window.removeEventListener('storage', refreshSession)
     }
   }, [])
+
+  useEffect(() => {
+    if (role !== 'admin' || !token) {
+      setAdminNotifications({ total: 0, recent: [] })
+      setNotificationsError('')
+      setNotificationsLoading(false)
+      notificationsLoadedRef.current = false
+      return undefined
+    }
+
+    let active = true
+    notificationsLoadedRef.current = false
+    const loadNotifications = async () => {
+      try {
+        if (!notificationsLoadedRef.current) setNotificationsLoading(true)
+        const response = await api.get('/api/inquiries/admin/notifications')
+        if (active) {
+          setAdminNotifications(response.data.data)
+          setNotificationsError('')
+        }
+      } catch (requestError) {
+        console.error('Admin notifications could not be loaded:', requestError)
+        if (active) setNotificationsError('Notifications could not be loaded. Open the inbox to check again.')
+      } finally {
+        if (active) {
+          setNotificationsLoading(false)
+          notificationsLoadedRef.current = true
+        }
+      }
+    }
+
+    loadNotifications()
+    const interval = window.setInterval(loadNotifications, 60_000)
+    window.addEventListener('farmtrade:admin-inbox-updated', loadNotifications)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      window.removeEventListener('farmtrade:admin-inbox-updated', loadNotifications)
+    }
+  }, [role, token])
 
   useEffect(() => {
     const savedToken = localStorage.getItem('token')
@@ -125,6 +179,14 @@ const Navbar = ({ favorites = [] }) => {
   useEffect(() => {
     setMenuOpen(false)
     if (workspaceRef.current) workspaceRef.current.open = false
+    if (notificationsRef.current) notificationsRef.current.open = false
+  }, [location.pathname])
+
+  useEffect(() => {
+    const updateScrollState = () => setIsScrolled(window.scrollY > 24)
+    updateScrollState()
+    window.addEventListener('scroll', updateScrollState, { passive: true })
+    return () => window.removeEventListener('scroll', updateScrollState)
   }, [location.pathname])
 
   const handleLogout = async () => {
@@ -142,7 +204,7 @@ const Navbar = ({ favorites = [] }) => {
   const closeMenu = () => setMenuOpen(false)
 
   return (
-    <header className="site-header">
+    <header className={`site-header${location.pathname === '/' ? ' site-header-home' : ''}${isScrolled ? ' is-scrolled' : ''}`}>
       <div className="site-header-inner">
         <Link to="/" className="brand-lockup" aria-label="FarmTrade home">
           <span className="brand-mark"><Wheat size={21} aria-hidden="true" /></span>
@@ -160,13 +222,61 @@ const Navbar = ({ favorites = [] }) => {
         <div className="header-actions">
           {token ? (
             <>
+              {role === 'admin' && (
+                <details className="admin-notifications-menu" ref={notificationsRef}>
+                  <summary aria-label={`Notifications${notificationCount ? `, ${notificationCount} open requests` : ''}`}>
+                    <Bell size={19} aria-hidden="true" />
+                    {notificationCount > 0 && (
+                      <span className="admin-notification-count" aria-hidden="true">
+                        {notificationCount > 99 ? '99+' : notificationCount}
+                      </span>
+                    )}
+                  </summary>
+                  <div className="admin-notifications-popover">
+                    <div className="admin-notifications-heading">
+                      <strong>Marketplace inbox</strong>
+                      <span>{notificationsError ? 'Unavailable' : `${notificationCount} open`}</span>
+                    </div>
+                    {notificationsLoading && <p className="admin-notifications-state" role="status">Checking for requests…</p>}
+                    {!notificationsLoading && notificationsError ? (
+                      <p className="admin-notifications-state form-error" role="alert">{notificationsError}</p>
+                    ) : !notificationsLoading && adminNotifications.recent.length === 0 ? (
+                      <p className="admin-notifications-state">No open inbox requests.</p>
+                    ) : (
+                      <div className="admin-notifications-list">
+                        {adminNotifications.recent.map((notification) => (
+                          <Link
+                            className="admin-notification-item"
+                            key={`${notification.type}-${notification.id}`}
+                            to="/admin/inbox"
+                            onClick={() => { if (notificationsRef.current) notificationsRef.current.open = false }}
+                          >
+                            <span className="admin-notification-item-icon"><Bell size={16} aria-hidden="true" /></span>
+                            <span className="admin-notification-item-copy">
+                              <strong>{notification.title}</strong>
+                              <small>{notification.label} from {notification.from}</small>
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                    <Link
+                      className="admin-notifications-open"
+                      to="/admin/inbox"
+                      onClick={() => { if (notificationsRef.current) notificationsRef.current.open = false }}
+                    >
+                      Open inbox
+                    </Link>
+                  </div>
+                </details>
+              )}
               <NavLink
                 to="/favorites"
                 className={({ isActive }) => `header-favorites${isActive ? ' is-active' : ''}`}
-                aria-label={`Favorites, ${favorites.length} saved`}
+                aria-label={`Favorites, ${favoritesCount} saved`}
               >
                 <Heart size={19} aria-hidden="true" />
-                <span className="favorite-count">{favorites.length}</span>
+                <span className="favorite-count">{favoritesCount}</span>
               </NavLink>
               <details className="workspace-menu" ref={workspaceRef}>
                 <summary>
@@ -183,7 +293,7 @@ const Navbar = ({ favorites = [] }) => {
                 </summary>
                 <div className="workspace-popover">
                   <p className="workspace-caption">{role === 'admin' ? 'Administrator' : role === 'seller' ? 'Seller workspace' : 'Buyer account'}</p>
-                  <WorkspaceLinks items={workspaceItems} />
+                  <WorkspaceLinks items={workspaceItems} notificationCount={notificationCount} />
                   <Link to={profilePath} className="workspace-link">
                     <UserRound size={17} aria-hidden="true" />
                     <span>Profile</span>
@@ -228,7 +338,7 @@ const Navbar = ({ favorites = [] }) => {
           {token ? (
             <div className="mobile-workspace">
               <p className="workspace-caption">{role === 'admin' ? 'Administrator' : role === 'seller' ? 'Seller workspace' : 'Buyer account'}</p>
-              <WorkspaceLinks items={workspaceItems} onNavigate={closeMenu} />
+              <WorkspaceLinks items={workspaceItems} onNavigate={closeMenu} notificationCount={notificationCount} />
               <NavLink to={profilePath} className="workspace-link" onClick={closeMenu}>
                 <UserRound size={17} aria-hidden="true" />
                 <span>Profile</span>

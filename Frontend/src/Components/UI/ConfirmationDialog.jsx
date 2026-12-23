@@ -9,10 +9,11 @@ const ConfirmationDialog = ({
   confirmLabel = 'Confirm',
   confirmingLabel = 'Working…',
   isConfirming = false,
+  centered = false,
   onCancel,
   onConfirm,
 }) => (
-  <Modal open={open} title={title} description={description} onClose={onCancel}>
+  <Modal open={open} title={title} description={description} onClose={onCancel} centered={centered}>
     <div className="confirmation-content">
       <span className="confirmation-icon"><AlertTriangle size={22} aria-hidden="true" /></span>
       <p>This action cannot be undone.</p>

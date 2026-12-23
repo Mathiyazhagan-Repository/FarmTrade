@@ -1,8 +1,21 @@
 const allowedGenders = new Set(["male", "female", "pair", "unspecified"]);
 const allowedAvailability = new Set(["available", "reserved", "sold", "all"]);
+const publicReviewFilter = {
+    $or: [
+        { reviewStatus: "approved" },
+        { reviewStatus: { $exists: false } }
+    ]
+};
+const publicAvailabilityFilter = {
+    $or: [
+        { availability: { $in: ["available", "reserved", "sold"] } },
+        { availability: { $exists: false } }
+    ]
+};
 const sortOptions = {
     newest: { createdAt: -1, _id: -1 },
     oldest: { createdAt: 1, _id: 1 },
+    relevant: { score: { $meta: "textScore" }, _id: -1 },
     price_asc: { price: 1, _id: 1 },
     price_desc: { price: -1, _id: -1 },
     age_asc: { ageMonths: 1, _id: 1 },
@@ -41,23 +54,18 @@ export const parseMarketplaceQuery = (query = {}) => {
         return { error: "Search text must be 100 characters or fewer." };
     }
     if (search) {
-        const pattern = new RegExp(escapeRegex(search), "i");
-        filter.$or = [
-            { title: pattern },
-            { category: pattern },
-            { breed: pattern },
-            { location: pattern },
-            { description: pattern }
-        ];
+        filter.$text = { $search: search };
     }
 
     const category = String(query.category ?? "").trim();
+    const subcategory = String(query.subcategory ?? "").trim();
     const breed = String(query.breed ?? "").trim();
     const location = String(query.location ?? "").trim();
-    if (category.length > 80 || breed.length > 100 || location.length > 120) {
+    if (category.length > 80 || subcategory.length > 80 || breed.length > 100 || location.length > 120) {
         return { error: "A filter value is too long." };
     }
     if (category) filter.category = new RegExp(`^${escapeRegex(category)}$`, "i");
+    if (subcategory) filter.subcategory = new RegExp(`^${escapeRegex(subcategory)}$`, "i");
     if (breed) filter.breed = new RegExp(`^${escapeRegex(breed)}$`, "i");
     if (location) filter.location = new RegExp(escapeRegex(location), "i");
 
@@ -103,6 +111,30 @@ export const parseMarketplaceQuery = (query = {}) => {
     if (!Object.hasOwn(sortOptions, sortName)) {
         return { error: "Sort order is invalid." };
     }
+    if (sortName === "relevant" && !search) {
+        return { error: "Relevance sorting requires a search term." };
+    }
 
     return { filter, sort: sortOptions[sortName], page, limit, search };
 };
+
+export const includeLegacyAvailableListings = (filter) => {
+    const { availability, ...listingFilter } = filter;
+    if (availability !== "available") return filter;
+
+    return {
+        $and: [
+            listingFilter,
+            {
+                $or: [
+                    { availability: "available" },
+                    { availability: { $exists: false } }
+                ]
+            }
+        ]
+    };
+};
+
+export const withPublicVisibility = (filter) => ({
+    $and: [filter, publicReviewFilter, publicAvailabilityFilter, { archivedAt: null }]
+});

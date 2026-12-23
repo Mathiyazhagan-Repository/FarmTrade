@@ -55,5 +55,6 @@ const contactInquirySchema = new mongoose.Schema(
 contactInquirySchema.index({ status: 1, createdAt: -1 });
 contactInquirySchema.index({ seller: 1, status: 1, createdAt: -1 });
 contactInquirySchema.index({ seller: 1, type: 1, createdAt: -1 });
+contactInquirySchema.index({ seller: 1, type: 1, animal: 1 });
 
 export default mongoose.model("ContactInquiry", contactInquirySchema);

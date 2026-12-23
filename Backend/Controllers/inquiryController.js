@@ -4,6 +4,8 @@ import ContactInquiry from "../Models/ContactInquiry.js";
 import ListingReport from "../Models/ListingReport.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
 import User from "../Models/User.js";
+import { createEnquiry } from "./enquiryController.js";
+import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
 import { isValidEmail, isValidName, normalizeEmail, normalizePhone } from "../Utils/userValidation.js";
 
 const validationError = (res, message) =>
@@ -45,11 +47,11 @@ export const createContactInquiry = async (req, res) => {
                 if (!mongoose.isValidObjectId(body.animal)) {
                     return validationError(res, "Listing ID is invalid.");
                 }
-                const animal = await Animal.findOne({
+                const animal = await Animal.findOne(withPublicVisibility({
                     _id: body.animal,
                     seller: sellerId,
                     availability: "available"
-                }).select("_id");
+                })).select("_id");
                 if (!animal) {
                     return res.status(404).json({
                         success: false,
@@ -84,64 +86,7 @@ export const createContactInquiry = async (req, res) => {
     }
 };
 
-export const createPurchaseRequest = async (req, res) => {
-    if (!mongoose.isValidObjectId(req.params.animalId)) {
-        return validationError(res, "Listing ID is invalid.");
-    }
-    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
-    if (message.length > 1000) {
-        return validationError(res, "Message must be 1,000 characters or fewer.");
-    }
-
-    try {
-        const animal = await Animal.findOne({
-            _id: req.params.animalId,
-            availability: "available"
-        }).select("_id seller title");
-        if (!animal) {
-            return res.status(404).json({
-                success: false,
-                message: "This listing is no longer available."
-            });
-        }
-        if (animal.seller?.toString() === req.user.id) {
-            return res.status(403).json({
-                success: false,
-                message: "You cannot request to buy your own listing."
-            });
-        }
-
-        const existingRequest = await PurchaseRequest.findOne({
-            animal: animal._id,
-            buyer: req.user.id,
-            status: { $in: ["new", "in_review"] }
-        }).select("_id");
-        if (existingRequest) {
-            return res.status(409).json({
-                success: false,
-                message: "You already have an open request for this listing."
-            });
-        }
-
-        const request = await PurchaseRequest.create({
-            animal: animal._id,
-            seller: animal.seller || null,
-            buyer: req.user.id,
-            message
-        });
-        return res.status(201).json({
-            success: true,
-            message: "Your purchase request has been sent for review.",
-            data: { id: request._id }
-        });
-    } catch (error) {
-        console.error("Purchase request creation failed:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Unable to submit your purchase request right now."
-        });
-    }
-};
+export const createPurchaseRequest = createEnquiry;
 
 export const createListingReport = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.animalId)) {
@@ -201,9 +146,18 @@ export const getMarketplaceInbox = async (req, res) => {
                 .populate("reporter", "name email")
                 .populate("animal", "title category price")
         ]);
+        const adminPurchaseRequests = purchaseRequests.map((item) => {
+            const data = item.toObject();
+            return {
+                ...data,
+                reviewStatus: data.reviewStatus || (
+                    ["new", "in_review", "closed"].includes(data.status) ? data.status : "new"
+                )
+            };
+        });
         return res.status(200).json({
             success: true,
-            data: { inquiries, purchaseRequests, reports }
+            data: { inquiries, purchaseRequests: adminPurchaseRequests, reports }
         });
     } catch (error) {
         console.error("Marketplace inbox retrieval failed:", error);
@@ -214,10 +168,96 @@ export const getMarketplaceInbox = async (req, res) => {
     }
 };
 
+export const getMarketplaceInboxNotifications = async (_req, res) => {
+    const pendingStatuses = ["new", "in_review"];
+
+    try {
+        const pendingFilter = { status: { $in: pendingStatuses } };
+        const purchaseReviewFilter = {
+            $or: [
+                { reviewStatus: { $in: pendingStatuses } },
+                { reviewStatus: { $exists: false }, status: { $in: pendingStatuses } }
+            ]
+        };
+        const [inquiryCount, purchaseRequestCount, reportCount, inquiries, purchaseRequests, reports] = await Promise.all([
+            ContactInquiry.countDocuments(pendingFilter),
+            PurchaseRequest.countDocuments(purchaseReviewFilter),
+            ListingReport.countDocuments(pendingFilter),
+            ContactInquiry.find(pendingFilter)
+                .select("type name status createdAt")
+                .populate("animal", "title")
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .lean(),
+            PurchaseRequest.find(purchaseReviewFilter)
+                .select("status reviewStatus createdAt")
+                .populate("buyer", "name")
+                .populate("animal", "title")
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .lean(),
+            ListingReport.find(pendingFilter)
+                .select("reason status createdAt")
+                .populate("reporter", "name")
+                .populate("animal", "title")
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .lean()
+        ]);
+        const recent = [
+            ...inquiries.map((item) => ({
+                id: item._id,
+                type: "inquiry",
+                label: item.type === "seller" ? "Seller message" : "Support message",
+                title: item.animal?.title || "FarmTrade message",
+                from: item.name,
+                createdAt: item.createdAt
+            })),
+            ...purchaseRequests.map((item) => ({
+                id: item._id,
+                type: "purchase",
+                label: "Buyer enquiry",
+                title: item.animal?.title || "Livestock listing",
+                from: item.buyer?.name || "Buyer",
+                createdAt: item.createdAt
+            })),
+            ...reports.map((item) => ({
+                id: item._id,
+                type: "report",
+                label: "Listing report",
+                title: item.animal?.title || "Livestock listing",
+                from: item.reporter?.name || "Buyer",
+                createdAt: item.createdAt
+            }))
+        ]
+            .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))
+            .slice(0, 5);
+
+        return res.status(200).json({
+            success: true,
+            data: {
+                total: inquiryCount + purchaseRequestCount + reportCount,
+                counts: {
+                    inquiries: inquiryCount,
+                    purchaseRequests: purchaseRequestCount,
+                    reports: reportCount
+                },
+                recent
+            }
+        });
+    } catch (error) {
+        console.error("Marketplace inbox notifications could not be loaded:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load marketplace notifications right now."
+        });
+    }
+};
+
 const inboxModels = {
-    inquiry: { model: ContactInquiry, statuses: ["new", "in_review", "closed"] },
-    purchase: { model: PurchaseRequest, statuses: ["new", "in_review", "closed"] },
-    report: { model: ListingReport, statuses: ["new", "in_review", "resolved", "dismissed"] }
+    inquiry: { model: ContactInquiry, statuses: ["new", "in_review", "closed"], field: "status" },
+    purchase: { model: PurchaseRequest, statuses: ["new", "in_review", "closed"], field: "reviewStatus" },
+    report: { model: ListingReport, statuses: ["new", "in_review", "resolved", "dismissed"], field: "status" }
 };
 
 export const updateMarketplaceInboxStatus = async (req, res) => {
@@ -233,7 +273,7 @@ export const updateMarketplaceInboxStatus = async (req, res) => {
     try {
         const item = await entry.model.findByIdAndUpdate(
             req.params.id,
-            { $set: { status: req.body.status } },
+            { $set: { [entry.field]: req.body.status } },
             { new: true, runValidators: true }
         );
         if (!item) {
