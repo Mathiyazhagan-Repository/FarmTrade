@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Check, ImagePlus, MapPin, Star, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ImagePlus, MapPin, RotateCcw, Star, Upload, X } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import api from '../../Services/api'
 import Button from '../../Components/UI/Button'
@@ -43,6 +43,33 @@ const imageSource = (image) => image?.startsWith('http')
   ? image
   : `${import.meta.env.VITE_API_URL || ''}${image || ''}`
 
+const ListingPhotoPreview = ({ src, alt, className, width, height }) => {
+  const [unavailable, setUnavailable] = useState(false)
+
+  useEffect(() => setUnavailable(false), [src])
+
+  if (unavailable) {
+    return (
+      <div className={`${className} is-unavailable`} role="img" aria-label={`${alt || 'Listing photo'} unavailable`}>
+        <ImagePlus size={20} aria-hidden="true" />
+        <span>Photo unavailable</span>
+      </div>
+    )
+  }
+
+  return (
+    <img
+      className={className}
+      src={src}
+      alt={alt}
+      width={width}
+      height={height}
+      decoding="async"
+      onError={() => setUnavailable(true)}
+    />
+  )
+}
+
 const asListingFormData = (animal) => ({
   title: animal.title || '',
   category: animal.category || '',
@@ -77,9 +104,8 @@ const SellerListingForm = () => {
   const editing = Boolean(id)
   const [formData, setFormData] = useState(emptyListing)
   const [categories, setCategories] = useState([])
-  const [existingImages, setExistingImages] = useState([])
-  const [photos, setPhotos] = useState([])
-  const [primaryImageIndex, setPrimaryImageIndex] = useState(0)
+  const [galleryItems, setGalleryItems] = useState([])
+  const [primaryImageId, setPrimaryImageId] = useState(null)
   const [loading, setLoading] = useState(editing)
   const [loadingCategories, setLoadingCategories] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -87,10 +113,16 @@ const SellerListingForm = () => {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(null)
   const [error, setError] = useState('')
+  const [photoError, setPhotoError] = useState('')
+  const [dragActive, setDragActive] = useState(false)
+  const replacePhotoInputRefs = useRef(new Map())
+  const photoIdCounter = useRef(0)
 
   const photoPreviewUrls = useMemo(
-    () => photos.map((photo) => URL.createObjectURL(photo)),
-    [photos],
+    () => new Map(galleryItems
+      .filter((item) => item.type === 'new')
+      .map((item) => [item.id, URL.createObjectURL(item.file)])),
+    [galleryItems],
   )
 
   useEffect(() => () => {
@@ -108,9 +140,10 @@ const SellerListingForm = () => {
       if (animalResponse) {
         const animal = animalResponse.data.data
         const images = [...new Set([...(animal.images || []), animal.image].filter(Boolean))]
+        const items = images.map((url, index) => ({ id: `existing-${index}`, type: 'existing', value: url }))
         setFormData(asListingFormData(animal))
-        setExistingImages(images)
-        setPrimaryImageIndex(Math.max(0, images.indexOf(animal.image)))
+        setGalleryItems(items)
+        setPrimaryImageId(items[images.indexOf(animal.image)]?.id || items[0]?.id || null)
       }
     }).catch((requestError) => {
       if (active) setError(requestError.response?.data?.message || 'Listing details could not be loaded.')
@@ -124,10 +157,13 @@ const SellerListingForm = () => {
     return () => { active = false }
   }, [editing, id])
 
-  const gallery = [
-    ...existingImages.map((url) => ({ url: imageSource(url), existing: true })),
-    ...photoPreviewUrls.map((url) => ({ url, existing: false })),
-  ]
+  const gallery = galleryItems.map((item) => ({
+    ...item,
+    url: item.type === 'existing' ? imageSource(item.value) : photoPreviewUrls.get(item.id),
+  }))
+  const primaryImage = gallery.find((photo) => photo.id === primaryImageId) || gallery[0]
+  const primaryImageIndex = primaryImage ? gallery.findIndex((photo) => photo.id === primaryImage.id) : 0
+  const uploadedItems = galleryItems.filter((item) => item.type === 'new')
 
   const handleChange = (event) => {
     const { name, value, checked, type } = event.target
@@ -137,42 +173,80 @@ const SellerListingForm = () => {
     }))
   }
 
+  const validatePhoto = (photo) => {
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(photo.type)) {
+      return 'Choose a JPEG, PNG, WebP, or GIF image.'
+    }
+    if (photo.size > 5 * 1024 * 1024) return 'Each photo must be 5 MB or smaller.'
+    return ''
+  }
+
+  const addPhotos = (selected) => {
+    if (!selected.length) return
+    if (galleryItems.length + selected.length > 5) {
+      setPhotoError('A listing can have up to five photos.')
+      return
+    }
+    const validationError = selected.map(validatePhoto).find(Boolean)
+    if (validationError) {
+      setPhotoError(validationError)
+      return
+    }
+    const additions = selected.map((file) => ({
+      id: `new-${++photoIdCounter.current}`,
+      type: 'new',
+      file,
+    }))
+    setGalleryItems((current) => [...current, ...additions])
+    setPrimaryImageId((current) => current || additions[0].id)
+    setPhotoError('')
+  }
+
   const handlePhotosChange = (event) => {
-    const selected = [...event.target.files]
+    addPhotos([...event.target.files])
     event.target.value = ''
-    const nextCount = existingImages.length + photos.length + selected.length
-    if (nextCount > 5) {
-      setError('A listing can have up to five photos.')
+  }
+
+  const replacePhoto = (index, photo) => {
+    if (!photo) return
+    const validationError = validatePhoto(photo)
+    if (validationError) {
+      setPhotoError(validationError)
       return
     }
-    if (selected.some((photo) => photo.size > 5 * 1024 * 1024)) {
-      setError('Each photo must be 5 MB or smaller.')
-      return
-    }
-    if (selected.some((photo) => !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(photo.type))) {
-      setError('Choose JPEG, PNG, WebP, or GIF photos.')
-      return
-    }
-    setPhotos((current) => [...current, ...selected])
-    setError('')
+    setGalleryItems((current) => current.map((item, itemIndex) => (
+      itemIndex === index ? { id: item.id, type: 'new', file: photo } : item
+    )))
+    setPhotoError('')
   }
 
   const removePhoto = (index) => {
-    if (index < existingImages.length) {
-      setExistingImages((current) => current.filter((_, photoIndex) => photoIndex !== index))
-    } else {
-      const newPhotoIndex = index - existingImages.length
-      setPhotos((current) => current.filter((_, photoIndex) => photoIndex !== newPhotoIndex))
+    const removed = galleryItems[index]
+    const next = galleryItems.filter((_, photoIndex) => photoIndex !== index)
+    setGalleryItems(next)
+    if (primaryImageId === removed?.id) {
+      setPrimaryImageId(next[Math.min(index, next.length - 1)]?.id || null)
     }
-    setPrimaryImageIndex((current) => {
-      if (current === index) return 0
-      return current > index ? current - 1 : current
-    })
+    setPhotoError('')
+  }
+
+  const movePhoto = (index, direction) => {
+    const targetIndex = index + direction
+    if (targetIndex < 0 || targetIndex >= galleryItems.length) return
+    const next = [...galleryItems]
+    ;[next[index], next[targetIndex]] = [next[targetIndex], next[index]]
+    setGalleryItems(next)
+  }
+
+  const handlePhotoDrop = (event) => {
+    event.preventDefault()
+    setDragActive(false)
+    addPhotos([...event.dataTransfer.files])
   }
 
   const handleSubmit = (event) => {
     event.preventDefault()
-    if (gallery.length === 0 || gallery.length > 5) {
+    if (galleryItems.length === 0 || galleryItems.length > 5) {
       setError('Add between one and five listing photos.')
       return
     }
@@ -190,10 +264,19 @@ const SellerListingForm = () => {
       if (editing && !hasStructuredLocation && ['state', 'district', 'cityOrVillage', 'pinCode'].includes(key)) return
       data.append(key, String(value))
     })
+    const existingImages = galleryItems
+      .filter((item) => item.type === 'existing')
+      .map((item) => item.value)
+    const uploadIndexes = new Map(uploadedItems.map((item, index) => [item.id, index]))
     data.append('existingImages', JSON.stringify(existingImages))
+    data.append('imageOrder', JSON.stringify(galleryItems.map((item) => (
+      item.type === 'existing'
+        ? { type: 'existing', url: item.value }
+        : { type: 'upload', index: uploadIndexes.get(item.id) }
+    ))))
     data.append('primaryImageIndex', String(primaryImageIndex))
     data.append('saveAsDraft', String(saveAsDraft))
-    photos.forEach((photo) => data.append('images', photo))
+    uploadedItems.forEach((item) => data.append('images', item.file))
 
     try {
       setSaving(true)
@@ -237,7 +320,6 @@ const SellerListingForm = () => {
     return <div className="page-shell"><ErrorState title="Listing options unavailable" description={error} /></div>
   }
 
-  const primaryImage = gallery[primaryImageIndex]
   const locationPreview = [formData.cityOrVillage, formData.district, formData.state]
     .filter(Boolean)
     .join(', ') || formData.location
@@ -432,53 +514,134 @@ const SellerListingForm = () => {
           </form>
 
           <aside className="seller-preview-rail" aria-label="Listing photos and preview">
-            <section className="seller-photo-section">
+            <section
+              className={`seller-photo-section${dragActive ? ' is-drag-active' : ''}`}
+              aria-labelledby="seller-photos-title"
+              onDragEnter={(event) => {
+                event.preventDefault()
+                setDragActive(true)
+              }}
+              onDragOver={(event) => event.preventDefault()}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false)
+              }}
+              onDrop={handlePhotoDrop}
+            >
               <div className="seller-rail-heading">
-                <h2>Listing photos</h2>
+                <h2 id="seller-photos-title">Listing photos</h2>
                 <span>{gallery.length}/5</span>
               </div>
-              <p>Use clear photos taken at your farm. The selected primary photo appears first.</p>
-              {primaryImage ? (
-                <img className="seller-primary-preview" src={primaryImage.url} alt="Selected primary listing photo" width="640" height="474" />
-              ) : (
-                <div className="seller-primary-placeholder"><ImagePlus size={28} aria-hidden="true" /><span>Your first photo appears here</span></div>
-              )}
-              <div className="seller-photo-grid">
-                {gallery.map((photo, index) => (
-                  <div className={`seller-photo-thumb${index === primaryImageIndex ? ' is-primary' : ''}`} key={`${photo.url}-${index}`}>
-                    <button
-                      type="button"
-                      className="seller-photo-select"
-                      onClick={() => setPrimaryImageIndex(index)}
-                      aria-label={`Set photo ${index + 1} as primary`}
-                      aria-pressed={index === primaryImageIndex}
-                    >
-                      <img src={photo.url} alt="" width="160" height="120" />
-                      {index === primaryImageIndex && <span><Star size={13} fill="currentColor" aria-hidden="true" /> Primary</span>}
-                    </button>
-                    <button
-                      type="button"
-                      className="seller-photo-remove"
-                      onClick={() => removePhoto(index)}
-                      aria-label={`Remove photo ${index + 1}`}
-                    >
-                      <X size={15} aria-hidden="true" />
-                    </button>
+              <p id="seller-photo-guidance">Add up to five clear farm photos. Choose a cover photo and arrange them in the order buyers will see.</p>
+              <div className="seller-primary-stage" aria-label="Primary listing photo preview">
+                {primaryImage ? (
+                  <ListingPhotoPreview
+                    className="seller-primary-preview"
+                    src={primaryImage.url}
+                    alt={`${formData.title || 'Listing'} cover photo`}
+                    width="640"
+                    height="474"
+                  />
+                ) : (
+                  <div className="seller-primary-placeholder"><ImagePlus size={28} aria-hidden="true" /><span>Your first photo will appear here</span></div>
+                )}
+                {primaryImage && (
+                  <div className="seller-primary-caption">
+                    <span><Star size={14} fill="currentColor" aria-hidden="true" /> Cover photo</span>
+                    <span>{primaryImageIndex + 1} of {gallery.length}</span>
                   </div>
-                ))}
+                )}
               </div>
-              <FormField id="seller-photos" label="Add photos" hint="JPEG, PNG, WebP, or GIF. Up to five photos, 5 MB each.">
-                <input
-                  className="form-control"
-                  id="seller-photos"
-                  name="images"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  multiple
-                  onChange={handlePhotosChange}
-                  disabled={gallery.length >= 5}
-                />
-              </FormField>
+              {gallery.length > 0 && (
+                <div className="seller-photo-grid" role="list" aria-label="Listing photo order">
+                  {gallery.map((photo, index) => (
+                    <article
+                      className={`seller-photo-card${photo.id === primaryImage?.id ? ' is-primary' : ''}`}
+                      key={photo.id}
+                      role="listitem"
+                    >
+                      <button
+                        type="button"
+                        className="seller-photo-select"
+                        onClick={() => setPrimaryImageId(photo.id)}
+                        aria-label={`Set photo ${index + 1} as cover photo`}
+                        aria-pressed={photo.id === primaryImage?.id}
+                        disabled={saving}
+                      >
+                        <ListingPhotoPreview
+                          className="seller-photo-thumb-image"
+                          src={photo.url}
+                          alt={`${formData.title || 'Listing'} photo ${index + 1}`}
+                          width="160"
+                          height="120"
+                        />
+                        <span className="seller-photo-card-label">
+                          <span>Photo {index + 1}</span>
+                          {photo.id === primaryImage?.id && <span className="seller-photo-primary-badge"><Star size={12} fill="currentColor" aria-hidden="true" /> Cover</span>}
+                        </span>
+                      </button>
+                      <div className="seller-photo-tools" role="group" aria-label={`Actions for photo ${index + 1}`}>
+                        <button type="button" className="seller-photo-tool" onClick={() => movePhoto(index, -1)} disabled={index === 0 || saving} aria-label={`Move photo ${index + 1} earlier`} title="Move earlier">
+                          <ArrowUp size={16} aria-hidden="true" />
+                        </button>
+                        <button type="button" className="seller-photo-tool" onClick={() => movePhoto(index, 1)} disabled={index === gallery.length - 1 || saving} aria-label={`Move photo ${index + 1} later`} title="Move later">
+                          <ArrowDown size={16} aria-hidden="true" />
+                        </button>
+                        <button type="button" className="seller-photo-tool" onClick={() => replacePhotoInputRefs.current.get(photo.id)?.click()} disabled={saving} aria-label={`Replace photo ${index + 1}`} title="Replace photo">
+                          <RotateCcw size={16} aria-hidden="true" />
+                        </button>
+                        <input
+                          ref={(node) => {
+                            if (node) replacePhotoInputRefs.current.set(photo.id, node)
+                            else replacePhotoInputRefs.current.delete(photo.id)
+                          }}
+                          className="sr-only"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          aria-label={`Choose a replacement for photo ${index + 1}`}
+                          onChange={(event) => {
+                            replacePhoto(index, event.target.files?.[0])
+                            event.target.value = ''
+                          }}
+                          disabled={saving}
+                        />
+                        <button type="button" className="seller-photo-tool is-remove" onClick={() => removePhoto(index)} disabled={saving} aria-label={`Remove photo ${index + 1}`} title="Remove photo">
+                          <X size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {gallery.length < 5 && (
+                <div className={`seller-photo-dropzone${dragActive ? ' is-active' : ''}`}>
+                  <input
+                    className="seller-photo-upload-input"
+                    id="seller-photos"
+                    name="images"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    multiple
+                    onChange={handlePhotosChange}
+                    disabled={saving}
+                    aria-describedby="seller-photo-guidance seller-photo-limits"
+                  />
+                  <label htmlFor="seller-photos" className="seller-photo-dropzone-label">
+                    <span className="seller-photo-upload-icon"><Upload size={19} aria-hidden="true" /></span>
+                    <span className="seller-photo-dropzone-copy">
+                      <strong>Drop photos here or browse</strong>
+                      <small>JPEG, PNG, WebP, or GIF · up to 5 MB each</small>
+                    </span>
+                    <span className="seller-photo-slots">{5 - gallery.length} {5 - gallery.length === 1 ? 'spot' : 'spots'} left</span>
+                  </label>
+                  <p id="seller-photo-limits" className="sr-only">A listing can have up to five photos. Each photo must be 5 MB or smaller.</p>
+                </div>
+              )}
+              {photoError && <p className="seller-photo-error" role="alert">{photoError}</p>}
+              <p className="seller-photo-note" aria-live="polite">
+                {gallery.length === 0
+                  ? 'Add at least one photo before saving this listing.'
+                  : `${gallery.length} of 5 photos selected${primaryImage ? ` · cover photo ${primaryImageIndex + 1}` : ''}.`}
+              </p>
             </section>
 
             <section className="seller-live-preview">
@@ -514,7 +677,8 @@ const SellerListingForm = () => {
           <div className="seller-listing-review">
             <div className="seller-review-photo">
               {primaryImage && (
-                <img
+                <ListingPhotoPreview
+                  className="seller-review-photo-image"
                   src={primaryImage.url}
                   alt={formData.title ? `${formData.title} primary listing photo` : 'Primary listing photo'}
                   width="640"
@@ -564,11 +728,11 @@ const SellerListingForm = () => {
           {saving && (
             <div className="seller-upload-progress" role="status" aria-live="polite">
               <span>
-                {photos.length && uploadProgress !== 100
+                {uploadedItems.length && uploadProgress !== 100
                   ? `Uploading listing photos${uploadProgress === null ? '…' : `… ${uploadProgress}%`}`
                   : 'Saving listing…'}
               </span>
-              {photos.length > 0 && (
+              {uploadedItems.length > 0 && (
                 <progress aria-label="Listing photo upload progress" value={uploadProgress ?? undefined} max="100" />
               )}
             </div>

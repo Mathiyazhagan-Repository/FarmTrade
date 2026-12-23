@@ -1568,9 +1568,12 @@
   background: linear-gradient(270deg, var(--home-marquee-edge), transparent);
 }
 
-.home-page .home-band.is-in-view:not(.is-off-screen) .featured-section-fallback .listing-marquee-track {
+.home-page .featured-section-fallback .listing-marquee-track {
   display: flex;
   width: max-content;
+}
+
+.home-page .home-band.is-in-view:not(.is-off-screen) .featured-section-fallback .listing-marquee-track {
   animation: home-livestock-marquee 30s linear infinite;
 }
 

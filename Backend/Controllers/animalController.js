@@ -848,6 +848,59 @@ const parseRetainedImages = (value, currentImages) => {
     return { images };
 };
 
+const parseImageOrder = (value, retainedImages, uploadedImages) => {
+    if (value === undefined || value === "") {
+        return { images: [...retainedImages, ...uploadedImages] };
+    }
+
+    let order;
+    try {
+        order = JSON.parse(value);
+    } catch {
+        return { error: "The listing photo order is invalid." };
+    }
+
+    if (!Array.isArray(order) || order.length !== retainedImages.length + uploadedImages.length) {
+        return { error: "The listing photo order is invalid." };
+    }
+
+    const retainedSet = new Set(retainedImages);
+    const usedRetained = new Set();
+    const usedUploads = new Set();
+    const images = [];
+    for (const item of order) {
+        if (
+            item?.type === "existing" &&
+            typeof item.url === "string" &&
+            retainedSet.has(item.url) &&
+            !usedRetained.has(item.url)
+        ) {
+            usedRetained.add(item.url);
+            images.push(item.url);
+            continue;
+        }
+
+        if (
+            item?.type === "upload" &&
+            Number.isInteger(item.index) &&
+            item.index >= 0 &&
+            item.index < uploadedImages.length &&
+            !usedUploads.has(item.index)
+        ) {
+            usedUploads.add(item.index);
+            images.push(uploadedImages[item.index]);
+            continue;
+        }
+
+        return { error: "The listing photo order is invalid." };
+    }
+
+    if (usedRetained.size !== retainedImages.length || usedUploads.size !== uploadedImages.length) {
+        return { error: "The listing photo order is invalid." };
+    }
+    return { images };
+};
+
 const rejectUploadedListing = async (res, files, status, message) => {
     const errors = await removeNewUploads(files);
     const warning = cleanupWarning(errors, "rejecting an upload");
@@ -905,11 +958,13 @@ export const createSellerAnimal = async (req, res) => {
         if (uploadedImages.length > 5) {
             return rejectUploadedListing(res, files, 400, "Upload no more than five listing photos.");
         }
-        const primary = parsePrimaryImageIndex(req.body?.primaryImageIndex, uploadedImages.length);
+        const orderedResult = parseImageOrder(req.body?.imageOrder, [], uploadedImages);
+        if (orderedResult.error) return rejectUploadedListing(res, files, 400, orderedResult.error);
+        const primary = parsePrimaryImageIndex(req.body?.primaryImageIndex, orderedResult.images.length);
         if (primary.error) return rejectUploadedListing(res, files, 400, primary.error);
 
-        parsed.input.images = uploadedImages;
-        parsed.input.image = uploadedImages[primary.index];
+        parsed.input.images = orderedResult.images;
+        parsed.input.image = orderedResult.images[primary.index];
         const saveAsDraft = req.body?.saveAsDraft === "true";
         parsed.input.reviewStatus = saveAsDraft ? "draft" : "pending";
         const animal = await Animal.create(parsed.input);
@@ -1090,7 +1145,11 @@ export const updateSellerAnimal = async (req, res) => {
             return rejectUploadedListing(res, files, 400, retainedResult.error);
         }
         const uploadedImages = getUploadedImageUrls(files);
-        const nextImages = [...retainedResult.images, ...uploadedImages];
+        const orderedResult = parseImageOrder(req.body?.imageOrder, retainedResult.images, uploadedImages);
+        if (orderedResult.error) {
+            return rejectUploadedListing(res, files, 400, orderedResult.error);
+        }
+        const nextImages = orderedResult.images;
         if (nextImages.length === 0 || nextImages.length > 5) {
             return rejectUploadedListing(res, files, 400, "Keep or upload between one and five listing photos.");
         }

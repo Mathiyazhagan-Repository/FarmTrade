@@ -186,14 +186,24 @@ export const createEnquiry = async (req, res) => {
                 actorRole: "buyer"
             }]
         });
-        const notificationDelivered = await publishNotifications(animal.seller ? [{
-            user: animal.seller,
-            eventKey: `enquiry:${enquiry._id}:received`,
-            type: "enquiry.received",
-            title: "A buyer sent an enquiry",
-            message: `A buyer is interested in ${animal.title}.`,
-            targetPath: `/seller/enquiries/${enquiry._id}`
-        }] : [], "New enquiry");
+        const notificationDelivered = await publishNotifications([
+            ...(animal.seller ? [{
+                user: animal.seller,
+                eventKey: `enquiry:${enquiry._id}:received`,
+                type: "enquiry.received",
+                title: "A buyer sent an enquiry",
+                message: `A buyer is interested in ${animal.title}.`,
+                targetPath: `/seller/enquiries/${enquiry._id}`
+            }] : []),
+            {
+                user: req.user.id,
+                eventKey: `enquiry:${enquiry._id}:sent`,
+                type: "enquiry.sent",
+                title: "Your enquiry was sent",
+                message: `Your message about ${animal.title} is with the seller.`,
+                targetPath: `/enquiries/${enquiry._id}`
+            }
+        ], "New enquiry");
         return res.status(201).json({
             success: true,
             message: notificationDelivered

@@ -28,6 +28,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const [reportOpen, setReportOpen] = useState(false)
   const [enquiryMessage, setEnquiryMessage] = useState('')
   const [enquirySubmitted, setEnquirySubmitted] = useState(false)
+  const [createdEnquiryId, setCreatedEnquiryId] = useState('')
   const [existingEnquiryId, setExistingEnquiryId] = useState('')
   const [report, setReport] = useState({ reason: 'other', details: '' })
   const [submitting, setSubmitting] = useState(false)
@@ -136,6 +137,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       setSubmitting(true)
       setActionError('')
       setEnquirySubmitted(false)
+      setCreatedEnquiryId('')
       setExistingEnquiryId('')
       const response = await api.post('/api/enquiries', {
         animalId: animal._id,
@@ -143,8 +145,10 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       })
       setNotice(response.data.message)
       setEnquirySubmitted(true)
+      setCreatedEnquiryId(response.data.data.id)
       setEnquiryMessage('')
       setEnquiryOpen(false)
+      window.dispatchEvent(new Event('farmtrade:notifications-updated'))
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'Your purchase request could not be submitted.')
       setExistingEnquiryId(requestError.response?.data?.existingEnquiryId || '')
@@ -201,7 +205,11 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       {notice && (
         <p className="auth-notice details-notice" role="status">
           {notice}
-          {enquirySubmitted && <> <Link to="/enquiries">View my enquiries</Link></>}
+          {enquirySubmitted && (
+            <> <Link to={createdEnquiryId ? `/enquiries/${createdEnquiryId}` : '/enquiries'}>
+              View this enquiry
+            </Link></>
+          )}
         </p>
       )}
       {actionError && <p className="form-error details-notice" role="alert">{actionError}</p>}
@@ -318,7 +326,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
         </Modal>
       )}
       <Modal open={enquiryOpen} title="Enquire about this listing" description="Your message goes to the seller. It does not place an order or take payment." onClose={() => setEnquiryOpen(false)}>
-        <form className="form-grid" onSubmit={submitEnquiry}>
+        <form className="enquiry-modal-form" onSubmit={submitEnquiry}>
           <FormField id="enquiry-message" label="Your message to the seller" hint="10–1,000 characters. Do not include payment details.">
             <textarea id="enquiry-message" className="form-control" rows="4" minLength={10} maxLength={1000} value={enquiryMessage} onChange={(event) => setEnquiryMessage(event.target.value)} required />
           </FormField>
@@ -330,16 +338,21 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
               {actionError}
             </p>
           )}
-          {existingEnquiryId && (
-            <Link
-              to={`/enquiries/${existingEnquiryId}`}
-              className="button button-secondary form-grid-full"
-              onClick={() => setEnquiryOpen(false)}
-            >
-              View existing enquiry
-            </Link>
-          )}
-          <div className="form-grid-full"><Button type="submit" disabled={submitting}>{submitting ? 'Sending enquiry…' : 'Send enquiry'}</Button></div>
+          <div className="enquiry-modal-actions">
+            {existingEnquiryId ? (
+              <Link
+                to={`/enquiries/${existingEnquiryId}`}
+                className="button button-secondary"
+                onClick={() => setEnquiryOpen(false)}
+              >
+                View existing enquiry
+              </Link>
+            ) : (
+              <Button type="submit" disabled={submitting}>
+                {submitting ? 'Sending enquiry…' : 'Send enquiry'}
+              </Button>
+            )}
+          </div>
         </form>
       </Modal>
       <Modal open={reportOpen} title="Report this listing" description="Tell the FarmTrade review team what needs attention." onClose={() => setReportOpen(false)}>

@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from "../Controllers/notificationController.js";
 import Favorite from "../Models/Favorite.js";
 import Notification from "../Models/Notification.js";
+import PurchaseRequest from "../Models/PurchaseRequest.js";
 import { notifyFavoriteOwnersListingUnavailable } from "../Utils/notifications.js";
 
 const userId = "aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -39,6 +40,14 @@ afterEach(() => {
 test("notification history and unread count are scoped to the signed-in user", async () => {
     let listFilter;
     let countFilter;
+    replaceMethod(PurchaseRequest, "find", () => ({
+        select() { return this; },
+        populate() { return this; },
+        sort() { return this; },
+        limit() { return this; },
+        async lean() { return []; }
+    }));
+    replaceMethod(Notification, "bulkWrite", async () => ({}));
     replaceMethod(Notification, "find", (filter) => {
         listFilter = filter;
         return {
@@ -63,7 +72,7 @@ test("notification history and unread count are scoped to the signed-in user", a
     });
 
     const res = response();
-    await getNotifications({ user: { id: userId } }, res);
+    await getNotifications({ user: { id: userId, role: "user" } }, res);
 
     assert.equal(res.statusCode, 200);
     assert.deepEqual(listFilter, { user: userId });
@@ -71,6 +80,102 @@ test("notification history and unread count are scoped to the signed-in user", a
     assert.equal(res.body.data.unreadCount, 1);
     assert.equal(res.body.data.notifications[0].id, notificationId);
     assert.equal("user" in res.body.data.notifications[0], false);
+});
+
+test("seller notification reads backfill pending enquiries that were not notified earlier", async () => {
+    let enquiryFilter;
+    let notificationOperations;
+    replaceMethod(PurchaseRequest, "find", (filter) => {
+        enquiryFilter = filter;
+        return {
+            select() { return this; },
+            populate() { return this; },
+            sort() { return this; },
+            limit() { return this; },
+            async lean() {
+                return [{
+                    _id: notificationId,
+                    animal: { title: "Healthy goat" }
+                }];
+            }
+        };
+    });
+    replaceMethod(Notification, "bulkWrite", async (operations) => {
+        notificationOperations = operations;
+        return {};
+    });
+    replaceMethod(Notification, "find", () => ({
+        sort() { return this; },
+        limit() { return this; },
+        async lean() { return []; }
+    }));
+    replaceMethod(Notification, "countDocuments", async () => 1);
+
+    const res = response();
+    await getNotifications({ user: { id: userId, role: "seller" } }, res);
+
+    assert.deepEqual(enquiryFilter, {
+        seller: userId,
+        status: { $in: ["new", "in_review", "pending"] }
+    });
+    assert.equal(notificationOperations.length, 1);
+    assert.equal(
+        notificationOperations[0].updateOne.update.$setOnInsert.eventKey,
+        `enquiry:${notificationId}:received`
+    );
+    assert.equal(
+        notificationOperations[0].updateOne.update.$setOnInsert.message,
+        "A buyer is interested in Healthy goat."
+    );
+    assert.equal(res.statusCode, 200);
+});
+
+test("buyer notification reads recover active enquiries whose confirmation was missed", async () => {
+    let enquiryFilter;
+    let notificationOperations;
+    replaceMethod(PurchaseRequest, "find", (filter) => {
+        enquiryFilter = filter;
+        return {
+            select() { return this; },
+            populate() { return this; },
+            sort() { return this; },
+            limit() { return this; },
+            async lean() {
+                return [{
+                    _id: notificationId,
+                    animal: { title: "Healthy goat" }
+                }];
+            }
+        };
+    });
+    replaceMethod(Notification, "bulkWrite", async (operations) => {
+        notificationOperations = operations;
+        return {};
+    });
+    replaceMethod(Notification, "find", () => ({
+        sort() { return this; },
+        limit() { return this; },
+        async lean() { return []; }
+    }));
+    replaceMethod(Notification, "countDocuments", async () => 1);
+
+    const res = response();
+    await getNotifications({ user: { id: userId, role: "user" } }, res);
+
+    assert.deepEqual(enquiryFilter, {
+        buyer: userId,
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+    });
+    assert.equal(notificationOperations.length, 1);
+    assert.equal(
+        notificationOperations[0].updateOne.update.$setOnInsert.type,
+        "enquiry.sent"
+    );
+    assert.equal(
+        notificationOperations[0].updateOne.update.$setOnInsert.targetPath,
+        `/enquiries/${notificationId}`
+    );
+    assert.equal(res.statusCode, 200);
 });
 
 test("a user cannot mark another account's notification as read", async () => {

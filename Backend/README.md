@@ -76,7 +76,7 @@ Notifications are authenticated and scoped to the signed-in buyer or seller. Eac
 - `PATCH /api/notifications/:id/read` marks one of the recipient's notifications as read.
 - `PATCH /api/notifications/read-all` marks all of the recipient's unread notifications as read.
 
-Notifications are created for new enquiries, buyer cancellations, seller replies and decisions, listing review results, and saved listings becoming unavailable. A failed notification write does not undo the underlying enquiry or listing change; the response includes a warning and the failure is logged. Provision the `Notification` indexes during deployment if automatic Mongoose index creation is disabled.
+Notifications are created for enquiry submission confirmations, new enquiries, buyer cancellations, seller replies and decisions, listing review results, and saved listings becoming unavailable. The buyer and seller notification feeds reconcile up to 30 newest active enquiries so an existing enquiry still appears if its original notification was missed. A failed notification write does not undo the underlying enquiry or listing change; the response includes a warning and the failure is logged. Provision the `Notification` indexes during deployment if automatic Mongoose index creation is disabled.
 
 ## Seller profile management
 
@@ -104,6 +104,8 @@ Seller listings reuse the shared `Animal` model and require an authenticated act
 - The legacy `/animals/seller` routes remain available for existing clients.
 
 Listings support an optional subcategory, quantity, price unit, PIN code, feeding information, and additional animal details. Seller submissions require a six-digit Indian PIN code. Upload up to five JPEG, PNG, WebP, or GIF photos, 5 MB each. Price units are per animal, per pair, per kilogram, or for the full lot. Drafts retain these listing details and photos but are not published; the existing required listing fields still apply. Edited listings are resubmitted for review unless saved as a draft. Per-listing enquiry counts combine seller inquiries and purchase requests. Deletion is blocked when a listing has inquiry, purchase-request, or report history; sellers can archive it instead.
+
+Listing create and update requests may include an `imageOrder` JSON array to preserve the gallery order. Each entry is either `{ "type": "existing", "url": "/uploads/..." }` for a photo already on that listing or `{ "type": "upload", "index": 0 }` for a newly uploaded file, indexed in the order its `images` multipart field is sent. `primaryImageIndex` selects the cover photo in the final ordered gallery. On edits, removed files are deleted only after the listing saves and only when no other animal references them.
 
 ## Homepage marketplace data
 

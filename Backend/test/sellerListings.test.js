@@ -110,6 +110,46 @@ test("seller creation binds ownership and moderation to the authenticated seller
     assert.deepEqual(created.images, ["/uploads/first.png"]);
 });
 
+test("seller creation preserves uploaded photo order and selects the requested primary photo", async () => {
+    let created;
+    replaceMethod(Category, "findOne", () => selectable({ name: "Goat" }));
+    replaceMethod(User, "findOne", () => selectable({ _id: sellerId }));
+    replaceMethod(Animal, "create", async (input) => {
+        created = input;
+        return input;
+    });
+
+    const res = response();
+    await createSellerAnimal({
+        user: { id: sellerId },
+        body: {
+            title: "Healthy Jamunapari goat",
+            category: "Goat",
+            age: "2 years",
+            price: "18000",
+            state: "Tamil Nadu",
+            district: "Salem",
+            cityOrVillage: "Attur",
+            pinCode: "636101",
+            imageOrder: JSON.stringify([
+                { type: "upload", index: 1 },
+                { type: "upload", index: 0 }
+            ]),
+            primaryImageIndex: "0"
+        },
+        files: {
+            images: [
+                { filename: "first.png", path: "first.png" },
+                { filename: "second.png", path: "second.png" }
+            ]
+        }
+    }, res);
+
+    assert.equal(res.statusCode, 201);
+    assert.deepEqual(created.images, ["/uploads/second.png", "/uploads/first.png"]);
+    assert.equal(created.image, "/uploads/second.png");
+});
+
 test("seller creation can save a draft without trusting client ownership or review status", async () => {
     let created;
     replaceMethod(Category, "findOne", () => selectable({ name: "Goat" }));
@@ -232,6 +272,80 @@ test("seller edits are owner-scoped and an edit returns the listing to review", 
     assert.equal(animal.priceUnit, "pair");
     assert.equal(animal.feedingDetails, "Pasture-raised.");
     assert.equal(animal.reviewStatus, "pending");
+});
+
+test("seller edits preserve mixed upload order and keep the selected photo as primary", async () => {
+    const animal = {
+        _id: listingId,
+        seller: sellerId,
+        title: "Old title",
+        image: "/uploads/first.png",
+        images: ["/uploads/first.png", "/uploads/second.png"],
+        category: "Goat",
+        age: "2 years",
+        price: 18000,
+        state: "Tamil Nadu",
+        district: "Salem",
+        cityOrVillage: "Attur",
+        reviewStatus: "pending",
+        availability: "available",
+        async save() {}
+    };
+    replaceMethod(Animal, "findOne", async () => animal);
+
+    const res = response();
+    await updateSellerAnimal({
+        params: { id: listingId },
+        user: { id: sellerId },
+        body: {
+            title: "Updated title",
+            existingImages: JSON.stringify(["/uploads/first.png", "/uploads/second.png"]),
+            imageOrder: JSON.stringify([
+                { type: "upload", index: 0 },
+                { type: "existing", url: "/uploads/second.png" },
+                { type: "existing", url: "/uploads/first.png" }
+            ]),
+            primaryImageIndex: "1"
+        },
+        files: { images: [{ filename: "replacement.webp", path: "replacement.webp" }] }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(animal.images, [
+        "/uploads/replacement.webp",
+        "/uploads/second.png",
+        "/uploads/first.png"
+    ]);
+    assert.equal(animal.image, "/uploads/second.png");
+});
+
+test("seller edits reject a photo order that omits an uploaded file", async () => {
+    let saveCalled = false;
+    const animal = {
+        _id: listingId,
+        seller: sellerId,
+        image: "/uploads/current.png",
+        images: ["/uploads/current.png"],
+        async save() {
+            saveCalled = true;
+        }
+    };
+    replaceMethod(Animal, "findOne", async () => animal);
+
+    const res = response();
+    await updateSellerAnimal({
+        params: { id: listingId },
+        user: { id: sellerId },
+        body: {
+            existingImages: JSON.stringify(["/uploads/current.png"]),
+            imageOrder: JSON.stringify([{ type: "existing", url: "/uploads/current.png" }])
+        },
+        files: { images: [{ filename: "replacement.png", path: "replacement.png" }] }
+    }, res);
+
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /photo order is invalid/i);
+    assert.equal(saveCalled, false);
 });
 
 test("seller image updates reject photo URLs that are not already attached", async () => {

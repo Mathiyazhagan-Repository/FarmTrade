@@ -118,6 +118,14 @@ test("creating an enquiry requires a public available listing and records the bu
     assert.equal(notificationOperations[0].updateOne.filter.user, sellerId);
     assert.equal(notificationOperations[0].updateOne.update.$setOnInsert.type, "enquiry.received");
     assert.equal(notificationOperations[0].updateOne.update.$setOnInsert.targetPath, `/seller/enquiries/${enquiryId}`);
+    const buyerNotification = notificationOperations.find(({ updateOne }) => (
+        updateOne.filter.user === buyerId
+    ));
+    assert.equal(buyerNotification.updateOne.update.$setOnInsert.type, "enquiry.sent");
+    assert.equal(
+        buyerNotification.updateOne.update.$setOnInsert.targetPath,
+        `/enquiries/${enquiryId}`
+    );
 });
 
 test("duplicate submissions return a conflict and do not create another enquiry", async () => {

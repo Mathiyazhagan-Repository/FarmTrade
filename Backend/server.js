@@ -19,4 +19,7 @@ const startServer = async () => {
 
     })
 }
-startServer()
+startServer().catch((error) => {
+    console.error("Backend startup failed:", error.message);
+    process.exitCode = 1;
+});

@@ -17,6 +17,7 @@ const notificationSchema = new mongoose.Schema(
             type: String,
             enum: [
                 "enquiry.received",
+                "enquiry.sent",
                 "enquiry.cancelled",
                 "enquiry.updated",
                 "listing.review",

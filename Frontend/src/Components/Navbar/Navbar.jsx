@@ -99,6 +99,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const location = useLocation()
   const workspaceRef = useRef(null)
   const notificationsRef = useRef(null)
+  const accountNotificationsLoaderRef = useRef(null)
   const notificationsLoadedRef = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
@@ -203,13 +204,22 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
         if (active) setAccountNotificationsLoading(false)
       }
     }
+    accountNotificationsLoaderRef.current = loadNotifications
 
     loadNotifications()
-    const interval = window.setInterval(loadNotifications, 45_000)
+    const interval = window.setInterval(loadNotifications, 20_000)
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') loadNotifications()
+    }
+    window.addEventListener('focus', loadNotifications)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
     window.addEventListener('farmtrade:notifications-updated', loadNotifications)
     return () => {
       active = false
+      accountNotificationsLoaderRef.current = null
       window.clearInterval(interval)
+      window.removeEventListener('focus', loadNotifications)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
       window.removeEventListener('farmtrade:notifications-updated', loadNotifications)
     }
   }, [accountNotificationsRefresh, isAccountRole, token])
@@ -370,7 +380,13 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
                 </details>
               )}
               {isAccountRole && (
-                <details className="account-notifications-menu" ref={notificationsRef}>
+                <details
+                  className="account-notifications-menu"
+                  ref={notificationsRef}
+                  onToggle={(event) => {
+                    if (event.currentTarget.open) accountNotificationsLoaderRef.current?.()
+                  }}
+                >
                   <summary aria-label={`Notifications${accountNotifications.unreadCount ? `, ${accountNotifications.unreadCount} unread` : ''}`}>
                     <Bell size={19} aria-hidden="true" />
                     {accountNotifications.unreadCount > 0 && (

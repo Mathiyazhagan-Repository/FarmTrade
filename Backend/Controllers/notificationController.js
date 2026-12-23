@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
+import PurchaseRequest from "../Models/PurchaseRequest.js";
 import Notification from "../Models/Notification.js";
+import { publishNotifications } from "../Utils/notifications.js";
 
 const serializeNotification = (notification) => ({
     id: notification._id.toString(),
@@ -11,8 +13,59 @@ const serializeNotification = (notification) => ({
     createdAt: notification.createdAt
 });
 
+const reconcilePendingSellerEnquiries = async (sellerId) => {
+    const enquiries = await PurchaseRequest.find({
+        seller: sellerId,
+        status: { $in: ["new", "in_review", "pending"] }
+    })
+        .select("_id animal")
+        .populate("animal", "title")
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .lean();
+
+    return publishNotifications(enquiries.map((enquiry) => ({
+        user: sellerId,
+        eventKey: `enquiry:${enquiry._id}:received`,
+        type: "enquiry.received",
+        title: "A buyer sent an enquiry",
+        message: `A buyer is interested in ${enquiry.animal?.title || "your listing"}.`,
+        targetPath: `/seller/enquiries/${enquiry._id}`
+    })), "Pending seller enquiry");
+};
+
+const reconcileBuyerEnquiries = async (buyerId) => {
+    const enquiries = await PurchaseRequest.find({
+        buyer: buyerId,
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+    })
+        .select("_id animal")
+        .populate("animal", "title")
+        .sort({ updatedAt: -1 })
+        .limit(30)
+        .lean();
+
+    return publishNotifications(enquiries.map((enquiry) => ({
+        user: buyerId,
+        eventKey: `enquiry:${enquiry._id}:sent`,
+        type: "enquiry.sent",
+        title: "Your enquiry was sent",
+        message: `Your message about ${enquiry.animal?.title || "this listing"} is with the seller.`,
+        targetPath: `/enquiries/${enquiry._id}`
+    })), "Buyer enquiry");
+};
+
 export const getNotifications = async (req, res) => {
     try {
+        const notificationsSynchronized = req.user.role === "seller"
+            ? await reconcilePendingSellerEnquiries(req.user.id)
+            : await reconcileBuyerEnquiries(req.user.id);
+        if (!notificationsSynchronized) {
+            return res.status(500).json({
+                success: false,
+                message: "Your enquiry notifications could not be synchronized. Try again."
+            });
+        }
         const [notifications, unreadCount] = await Promise.all([
             Notification.find({ user: req.user.id })
                 .sort({ createdAt: -1, _id: -1 })
