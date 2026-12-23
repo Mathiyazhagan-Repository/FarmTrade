@@ -7,9 +7,10 @@ export const enquiryStatusLabels = {
   closed: 'Closed',
 }
 
+const dateFormatter = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' })
+const dateTimeFormatter = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+
 export const formatEnquiryDate = (value, includeTime = false) => {
   if (!value || !Number.isFinite(new Date(value).getTime())) return 'Date unavailable'
-  return new Intl.DateTimeFormat('en-IN', includeTime
-    ? { dateStyle: 'medium', timeStyle: 'short' }
-    : { dateStyle: 'medium' }).format(new Date(value))
+  return (includeTime ? dateTimeFormatter : dateFormatter).format(new Date(value))
 }

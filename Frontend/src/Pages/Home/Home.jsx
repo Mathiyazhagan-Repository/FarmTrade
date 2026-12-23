@@ -40,7 +40,12 @@ const Home = ({ favorites, onToggleFavorite }) => {
     if (footer) sections.push(footer)
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
-        entry.target.classList.toggle('is-in-view', entry.isIntersecting)
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-in-view')
+          entry.target.classList.remove('is-off-screen')
+        } else if (entry.target.classList.contains('is-in-view')) {
+          entry.target.classList.add('is-off-screen')
+        }
       })
     }, { threshold: 0.08, rootMargin: '0px 0px -36px 0px' })
 
@@ -50,7 +55,7 @@ const Home = ({ favorites, onToggleFavorite }) => {
 
     return () => {
       observer.disconnect()
-      sections.forEach((section) => section.classList.remove('is-in-view'))
+      sections.forEach((section) => section.classList.remove('is-in-view', 'is-off-screen'))
       homePage.classList.remove('home-motion-ready')
       footer?.classList.remove('home-motion-ready')
     }
@@ -108,6 +113,8 @@ const Home = ({ favorites, onToggleFavorite }) => {
           title="Featured livestock"
           kicker="Selected by FarmTrade"
           description="Listings selected by our marketplace team."
+          fallbackToRecent
+          recentFallbackDescription="No livestock has been selected as featured yet, so these are the latest available listings."
           favorites={favorites}
           onToggleFavorite={onToggleFavorite}
         />

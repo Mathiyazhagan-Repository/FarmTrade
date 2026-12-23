@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { getNotifications, markAllNotificationsRead, markNotificationRead } from "../Controllers/notificationController.js";
+import Favorite from "../Models/Favorite.js";
+import Notification from "../Models/Notification.js";
+import { notifyFavoriteOwnersListingUnavailable } from "../Utils/notifications.js";
+
+const userId = "aaaaaaaaaaaaaaaaaaaaaaaa";
+const otherUserId = "bbbbbbbbbbbbbbbbbbbbbbbb";
+const notificationId = "cccccccccccccccccccccccc";
+const listingId = "dddddddddddddddddddddddd";
+const restoreMethods = [];
+
+const replaceMethod = (object, key, replacement) => {
+    const original = object[key];
+    object[key] = replacement;
+    restoreMethods.push(() => {
+        object[key] = original;
+    });
+};
+
+const response = () => ({
+    statusCode: 200,
+    body: null,
+    status(code) {
+        this.statusCode = code;
+        return this;
+    },
+    json(body) {
+        this.body = body;
+        return this;
+    }
+});
+
+afterEach(() => {
+    while (restoreMethods.length) restoreMethods.pop()();
+});
+
+test("notification history and unread count are scoped to the signed-in user", async () => {
+    let listFilter;
+    let countFilter;
+    replaceMethod(Notification, "find", (filter) => {
+        listFilter = filter;
+        return {
+            sort() { return this; },
+            limit() { return this; },
+            async lean() {
+                return [{
+                    _id: notificationId,
+                    type: "enquiry.received",
+                    title: "A buyer sent an enquiry",
+                    message: "A buyer is interested in this listing.",
+                    targetPath: "/seller/enquiries/example",
+                    readAt: null,
+                    createdAt: new Date("2025-01-01T00:00:00.000Z")
+                }];
+            }
+        };
+    });
+    replaceMethod(Notification, "countDocuments", async (filter) => {
+        countFilter = filter;
+        return 1;
+    });
+
+    const res = response();
+    await getNotifications({ user: { id: userId } }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(listFilter, { user: userId });
+    assert.deepEqual(countFilter, { user: userId, readAt: null });
+    assert.equal(res.body.data.unreadCount, 1);
+    assert.equal(res.body.data.notifications[0].id, notificationId);
+    assert.equal("user" in res.body.data.notifications[0], false);
+});
+
+test("a user cannot mark another account's notification as read", async () => {
+    let lookupFilter;
+    let updateCalled = false;
+    replaceMethod(Notification, "findOne", (filter) => {
+        lookupFilter = filter;
+        return { async lean() { return null; } };
+    });
+    replaceMethod(Notification, "updateOne", async () => { updateCalled = true; });
+
+    const res = response();
+    await markNotificationRead({
+        params: { id: notificationId },
+        user: { id: userId }
+    }, res);
+
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(lookupFilter, { _id: notificationId, user: userId });
+    assert.equal(updateCalled, false);
+});
+
+test("mark read preserves the notification owner and stores a read timestamp", async () => {
+    let lookupFilter;
+    let updateFilter;
+    replaceMethod(Notification, "findOne", (filter) => {
+        lookupFilter = filter;
+        return {
+            async lean() {
+                return { _id: notificationId, user: userId, readAt: null };
+            }
+        };
+    });
+    replaceMethod(Notification, "updateOne", async (filter) => {
+        updateFilter = filter;
+        return { modifiedCount: 1 };
+    });
+
+    const res = response();
+    await markNotificationRead({
+        params: { id: notificationId },
+        user: { id: userId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(lookupFilter, { _id: notificationId, user: userId });
+    assert.deepEqual(updateFilter, { _id: notificationId, user: userId, readAt: null });
+    assert.ok(res.body.data.readAt instanceof Date);
+});
+
+test("mark all read updates only the signed-in user's unread notifications", async () => {
+    let filter;
+    replaceMethod(Notification, "updateMany", async (query) => {
+        filter = query;
+        return { modifiedCount: 2 };
+    });
+
+    const res = response();
+    await markAllNotificationsRead({ user: { id: userId } }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(filter, { user: userId, readAt: null });
+    assert.equal(res.body.data.updatedCount, 2);
+});
+
+test("unavailable saved listings notify only users who favorited that listing", async () => {
+    let favoriteFilter;
+    let operations;
+    replaceMethod(Favorite, "find", (filter) => {
+        favoriteFilter = filter;
+        return {
+            select() { return this; },
+            async lean() {
+                return [{ user: userId }, { user: otherUserId }];
+            }
+        };
+    });
+    replaceMethod(Notification, "bulkWrite", async (updates) => {
+        operations = updates;
+        return {};
+    });
+
+    const delivered = await notifyFavoriteOwnersListingUnavailable({
+        _id: listingId,
+        title: "Healthy goat"
+    }, "sold");
+
+    assert.equal(delivered, true);
+    assert.deepEqual(favoriteFilter, { animal: listingId });
+    assert.equal(operations.length, 2);
+    assert.deepEqual(
+        operations.map(({ updateOne }) => updateOne.filter.user),
+        [userId, otherUserId]
+    );
+    assert.equal(
+        operations[0].updateOne.update.$setOnInsert.targetPath,
+        "/favorites"
+    );
+    assert.match(
+        operations[0].updateOne.update.$setOnInsert.message,
+        /Healthy goat is now sold/
+    );
+});
+
+test("notification records have a per-user event uniqueness constraint", () => {
+    const uniqueIndex = Notification.schema.indexes().find(([fields, options]) => (
+        fields.user === 1 &&
+        fields.eventKey === 1 &&
+        options.unique === true
+    ));
+    assert.ok(uniqueIndex);
+});

@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import Animal from "../Models/Animal.js";
+import Notification from "../Models/Notification.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
 import {
     cancelEnquiry,
     createEnquiry,
     getEnquiry,
     getMyEnquiries,
+    getSellerEnquiries,
+    replyToEnquiry,
     updateSellerEnquiry
 } from "../Controllers/enquiryController.js";
 import { updateMarketplaceInboxStatus } from "../Controllers/inquiryController.js";
@@ -55,6 +58,10 @@ afterEach(() => {
     while (restoreMethods.length) restoreMethods.pop()();
 });
 
+beforeEach(() => {
+    replaceMethod(Notification, "bulkWrite", async () => ({}));
+});
+
 test("open enquiries have a partial unique buyer-listing index", () => {
     const uniqueIndex = PurchaseRequest.schema.indexes().find(([fields, options]) => (
         fields.animal === 1 &&
@@ -71,9 +78,14 @@ test("creating an enquiry requires a public available listing and records the bu
     let listingFilter;
     let duplicateFilter;
     let created;
+    let notificationOperations;
+    replaceMethod(Notification, "bulkWrite", async (operations) => {
+        notificationOperations = operations;
+        return {};
+    });
     replaceMethod(Animal, "findOne", (filter) => {
         listingFilter = filter;
-        return selectQuery({ _id: animalId, seller: sellerId });
+        return selectQuery({ _id: animalId, seller: sellerId, title: "Jamunapari goat" });
     });
     replaceMethod(PurchaseRequest, "findOne", (filter) => {
         duplicateFilter = filter;
@@ -103,6 +115,9 @@ test("creating an enquiry requires a public available listing and records the bu
     assert.equal(created.statusHistory[0].actor, buyerId);
     assert.equal(created.statusHistory[0].actorRole, "buyer");
     assert.equal(res.body.data.status, "pending");
+    assert.equal(notificationOperations[0].updateOne.filter.user, sellerId);
+    assert.equal(notificationOperations[0].updateOne.update.$setOnInsert.type, "enquiry.received");
+    assert.equal(notificationOperations[0].updateOne.update.$setOnInsert.targetPath, `/seller/enquiries/${enquiryId}`);
 });
 
 test("duplicate submissions return a conflict and do not create another enquiry", async () => {
@@ -120,7 +135,28 @@ test("duplicate submissions return a conflict and do not create another enquiry"
 
     assert.equal(res.statusCode, 409);
     assert.match(res.body.message, /already have an open enquiry/i);
+    assert.equal(res.body.existingEnquiryId, enquiryId);
     assert.equal(createCalled, false);
+});
+
+test("duplicate-key races return a conflict instead of creating parallel enquiries", async () => {
+    replaceMethod(Animal, "findOne", () => selectQuery({ _id: animalId, seller: sellerId }));
+    replaceMethod(PurchaseRequest, "findOne", () => selectQuery(null));
+    replaceMethod(PurchaseRequest, "create", async () => {
+        const error = new Error("Duplicate open enquiry");
+        error.code = 11000;
+        throw error;
+    });
+
+    const res = response();
+    await createEnquiry({
+        params: {},
+        body: { animalId, message: "I would like to know more about this listing." },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /already have an open enquiry/i);
 });
 
 test("enquiries reject an owner's own listing and short new messages", async () => {
@@ -171,6 +207,21 @@ test("buyer enquiry lists are scoped to the signed-in buyer", async () => {
     assert.equal(res.body.data.length, 1);
     assert.equal(res.body.data[0].status, "pending");
     assert.equal(res.body.data[0].animal.title, "Dairy cow");
+});
+
+test("seller enquiry lists are scoped to the signed-in seller", async () => {
+    let sellerFilter;
+    replaceMethod(PurchaseRequest, "find", (filter) => {
+        sellerFilter = filter;
+        return populatedQuery([]);
+    });
+
+    const res = response();
+    await getSellerEnquiries({ user: { id: sellerId } }, res);
+
+    assert.deepEqual(sellerFilter, { seller: sellerId });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.data, []);
 });
 
 test("enquiry details are visible only to a buyer or the listing seller", async () => {
@@ -242,6 +293,104 @@ test("responded enquiries cannot be cancelled by the buyer", async () => {
     await cancelEnquiry({ params: { id: enquiryId }, user: { id: buyerId } }, res);
 
     assert.equal(res.statusCode, 409);
+    assert.equal(updateCalled, false);
+});
+
+test("buyers can follow up on a seller response within the existing enquiry", async () => {
+    let updateFilter;
+    let update;
+    let notificationOperation;
+    const updatedAt = new Date();
+    replaceMethod(Notification, "bulkWrite", async (operations) => {
+        notificationOperation = operations[0];
+        return {};
+    });
+    replaceMethod(PurchaseRequest, "findOne", async (filter) => {
+        assert.deepEqual(filter, { _id: enquiryId, buyer: buyerId });
+        return {
+            _id: enquiryId,
+            buyer: buyerId,
+            seller: sellerId,
+            status: "responded",
+            sellerResponse: "The animal is vaccinated and available."
+        };
+    });
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, changes) => {
+        updateFilter = filter;
+        update = changes;
+        return {
+            _id: enquiryId,
+            animal: animalId,
+            buyer: buyerId,
+            seller: sellerId,
+            status: "pending",
+            sellerResponse: "",
+            statusHistory: [changes.$push.statusHistory],
+            createdAt: new Date(),
+            updatedAt
+        };
+    });
+
+    const res = response();
+    await replyToEnquiry({
+        params: { id: enquiryId },
+        body: { message: "Could you confirm when I can visit the farm?" },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(updateFilter, { _id: enquiryId, status: "responded", buyer: buyerId });
+    assert.deepEqual(update.$set, { status: "pending", sellerResponse: "" });
+    assert.equal(update.$push.statusHistory.actorRole, "buyer");
+    assert.equal(update.$push.statusHistory.message, "Could you confirm when I can visit the farm?");
+    assert.equal(res.body.data.status, "pending");
+    assert.equal(notificationOperation.updateOne.filter.user, sellerId);
+    assert.equal(
+        notificationOperation.updateOne.update.$setOnInsert.eventKey,
+        `enquiry:${enquiryId}:pending:${updatedAt.getTime()}`
+    );
+});
+
+test("buyers cannot follow up before a seller response or after another buyer owns the enquiry", async () => {
+    let updateCalled = false;
+    let lookupFilter;
+    replaceMethod(PurchaseRequest, "findOne", async (filter) => {
+        lookupFilter = filter;
+        return filter.buyer === buyerId
+            ? { _id: enquiryId, buyer: buyerId, status: "pending" }
+            : null;
+    });
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => { updateCalled = true; });
+
+    const res = response();
+    await replyToEnquiry({
+        params: { id: enquiryId },
+        body: { message: "I would like to ask another question." },
+        user: { id: otherUserId }
+    }, res);
+
+    assert.deepEqual(lookupFilter, { _id: enquiryId, buyer: otherUserId });
+    assert.equal(res.statusCode, 404);
+
+    await replyToEnquiry({
+        params: { id: enquiryId },
+        body: { message: "I would like to ask another question." },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 409);
+    assert.equal(updateCalled, false);
+});
+
+test("another buyer cannot cancel an enquiry", async () => {
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOne", async () => null);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => { updateCalled = true; });
+
+    const res = response();
+    await cancelEnquiry({ params: { id: enquiryId }, user: { id: otherUserId } }, res);
+
+    assert.equal(res.statusCode, 404);
     assert.equal(updateCalled, false);
 });
 

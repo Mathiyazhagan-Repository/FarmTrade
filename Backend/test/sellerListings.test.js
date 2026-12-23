@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import Animal from "../Models/Animal.js";
 import Category from "../Models/Category.js";
 import ContactInquiry from "../Models/ContactInquiry.js";
+import Favorite from "../Models/Favorite.js";
 import ListingReport from "../Models/ListingReport.js";
+import Notification from "../Models/Notification.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
 import User from "../Models/User.js";
 import {
@@ -50,6 +52,14 @@ const selectable = (value) => ({
 
 afterEach(() => {
     while (restoreMethods.length) restoreMethods.pop()();
+});
+
+beforeEach(() => {
+    replaceMethod(Notification, "bulkWrite", async () => ({}));
+    replaceMethod(Favorite, "find", () => ({
+        select() { return this; },
+        async lean() { return []; }
+    }));
 });
 
 test("seller creation binds ownership and moderation to the authenticated seller", async () => {
@@ -254,7 +264,10 @@ test("seller image updates reject photo URLs that are not already attached", asy
 test("availability updates accept inactive and cannot target another seller's listing", async () => {
     let ownerFilter;
     const animal = {
+        _id: listingId,
         availability: "available",
+        reviewStatus: "approved",
+        title: "Healthy goat",
         async save() {}
     };
     replaceMethod(Animal, "findOne", async (filter) => {
@@ -485,12 +498,22 @@ test("similar listings exclude the current listing and match its category, breed
 test("admin review atomically changes only listings awaiting review", async () => {
     let query;
     let update;
+    let notificationOperations;
+    replaceMethod(Notification, "bulkWrite", async (operations) => {
+        notificationOperations = operations;
+        return {};
+    });
     replaceMethod(Animal, "findOneAndUpdate", (filter, changes) => {
         query = filter;
         update = changes;
         return {
             async populate() {
-                return { _id: listingId, reviewStatus: "approved" };
+                return {
+                    _id: listingId,
+                    seller: sellerId,
+                    title: "Healthy goat",
+                    reviewStatus: "approved"
+                };
             }
         };
     });
@@ -504,4 +527,6 @@ test("admin review atomically changes only listings awaiting review", async () =
     assert.equal(res.statusCode, 200);
     assert.equal(query.reviewStatus, "pending");
     assert.deepEqual(update, { $set: { reviewStatus: "approved" } });
+    assert.equal(notificationOperations[0].updateOne.filter.user, sellerId);
+    assert.equal(notificationOperations[0].updateOne.update.$setOnInsert.type, "listing.review");
 });

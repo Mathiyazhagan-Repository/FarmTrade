@@ -22,6 +22,7 @@ const BrowseListings = ({
   onToggleFavorite,
   loadMore = false,
   fallbackToRecent = false,
+  recentFallbackDescription,
 }) => {
   const [animals, setAnimals] = useState([])
   const [loading, setLoading] = useState(true)
@@ -126,7 +127,7 @@ const BrowseListings = ({
   const sectionId = title.toLowerCase().replace(/\s+/g, '-')
   const sectionKicker = legacyFallback ? 'From the FarmTrade marketplace' : kicker
   const sectionDescription = legacyFallback
-    ? `The ${title.toLowerCase()} feed is unavailable, so these are recent available listings.`
+    ? recentFallbackDescription || `The ${title.toLowerCase()} feed is unavailable, so these are recent available listings.`
     : description
 
   return (

@@ -78,7 +78,7 @@ const metricCards = [
   { key: 'activeListings', label: 'Active listings', Icon: BadgeCheck, tone: 'leaf' },
   { key: 'pendingListings', label: 'Pending review', Icon: Clock3, tone: 'wheat' },
   { key: 'soldListings', label: 'Sold livestock', Icon: PackageCheck, tone: 'clay' },
-  { key: 'totalEnquiries', label: 'Total enquiries', Icon: MessageSquareText, tone: 'leaf', hint: 'Messages and purchase requests' },
+  { key: 'totalEnquiries', label: 'Total enquiries', Icon: MessageSquareText, tone: 'leaf', hint: 'Messages and buyer enquiries' },
   { key: 'pendingPurchaseRequests', label: 'Pending enquiries', Icon: ClipboardList, tone: 'wheat' },
 ]
 
@@ -262,7 +262,7 @@ const SellerDashboard = () => {
                 <TrendChart
                   id="enquiry-trend"
                   title="Buyer enquiries"
-                  description="Messages and purchase requests received"
+                  description="Messages and buyer enquiries received"
                   series={dashboard.trends.enquiryTrend}
                   color="wheat"
                 />
@@ -311,14 +311,14 @@ const SellerDashboard = () => {
                 <div className="seller-dashboard-section-heading">
                   <div>
                     <h2 id="seller-buyer-activity-title">Latest buyer activity</h2>
-                    <p>Recent messages and purchase requests.</p>
+                    <p>Recent messages and buyer enquiries.</p>
                   </div>
-                  <span className="seller-activity-count">{numberFormat.format(dashboard.metrics.totalEnquiries)} total</span>
+                  <Link to="/seller/enquiries">Review enquiries <ArrowUpRight size={15} aria-hidden="true" /></Link>
                 </div>
                 {buyerActivity.length === 0 ? (
                   <EmptyState
                     title="No buyer activity yet"
-                    description="Buyer messages and purchase requests for your listings will appear here."
+                    description="Buyer messages and enquiries for your listings will appear here."
                   />
                 ) : (
                   <ul className="seller-buyer-activity-list">

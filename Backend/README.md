@@ -59,12 +59,24 @@ Enquiries are purchase requests attached to a public, available listing. Buyers 
 - `GET /api/enquiries/my` lists enquiries submitted by the signed-in buyer.
 - `GET /api/enquiries/:id` returns an enquiry only to its buyer or listing seller.
 - `PUT /api/enquiries/:id/cancel` lets the buyer cancel a pending enquiry.
+- `PUT /api/enquiries/:id/follow-up` lets the buyer continue a responded enquiry in the same conversation.
 - `GET /api/enquiries/seller` lists enquiries for the signed-in active seller.
 - `PUT /api/enquiries/:id/respond` lets the seller reply, accept, reject, or close an enquiry. A reply is required when moving to `responded`.
 
-The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; `responded` may move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and any seller response.
+The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; a buyer may follow up from `responded`, returning that enquiry to `pending`; `responded` may also move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and conversation messages.
 
 An open buyer/listing pair is protected by a partial unique index, so duplicate pending, responded, or accepted enquiries cannot be created. Before provisioning the index on existing data, resolve any duplicate open requests. Admin review state is stored separately from seller/buyer lifecycle status.
+The older `POST /api/inquiries/animals/:animalId/purchase-requests` path remains available for existing clients.
+
+## Buyer and seller notifications
+
+Notifications are authenticated and scoped to the signed-in buyer or seller. Each item has a recipient-specific read state and an internal destination.
+
+- `GET /api/notifications` returns the latest 30 notifications and the unread count.
+- `PATCH /api/notifications/:id/read` marks one of the recipient's notifications as read.
+- `PATCH /api/notifications/read-all` marks all of the recipient's unread notifications as read.
+
+Notifications are created for new enquiries, buyer cancellations, seller replies and decisions, listing review results, and saved listings becoming unavailable. A failed notification write does not undo the underlying enquiry or listing change; the response includes a warning and the failure is logged. Provision the `Notification` indexes during deployment if automatic Mongoose index creation is disabled.
 
 ## Seller profile management
 

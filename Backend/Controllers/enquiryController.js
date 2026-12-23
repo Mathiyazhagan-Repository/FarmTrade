@@ -1,6 +1,10 @@
 import mongoose from "mongoose";
 import Animal from "../Models/Animal.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
+import {
+    NOTIFICATION_FAILURE_MESSAGE,
+    publishNotifications
+} from "../Utils/notifications.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
 
 const activeStatuses = ["new", "in_review", "pending", "responded", "accepted"];
@@ -20,14 +24,16 @@ const serializeEnquiry = (enquiry) => {
     const data = typeof enquiry.toObject === "function" ? enquiry.toObject() : enquiry;
     return {
         id: data._id.toString(),
-        animalId: data.animal?._id?.toString() || data.animal?.toString() || null,
-        animal: data.animal && typeof data.animal === "object" && data.animal._id
+        animalId: data.animal?.title
+            ? data.animal._id.toString()
+            : data.animal?.toString() || null,
+        animal: data.animal && typeof data.animal.title === "string"
             ? data.animal
             : null,
-        seller: data.seller && typeof data.seller === "object" && data.seller._id
+        seller: data.seller && typeof data.seller.name === "string"
             ? data.seller
             : null,
-        buyer: data.buyer && typeof data.buyer === "object" && data.buyer._id
+        buyer: data.buyer && typeof data.buyer.name === "string"
             ? data.buyer
             : null,
         message: data.message,
@@ -59,6 +65,7 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
         {
             $set: {
                 status,
+                ...(actorRole === "buyer" && status === "pending" ? { sellerResponse: "" } : {}),
                 ...(actorRole === "seller" && message ? { sellerResponse: message } : {})
             },
             $push: {
@@ -78,9 +85,40 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
             message: "This enquiry changed before your update was saved. Refresh and try again."
         });
     }
+    const recipient = actorRole === "seller" ? updated.buyer : updated.seller;
+    const eventTimestamp = new Date(updated.updatedAt || Date.now()).getTime();
+    const eventType = status === "cancelled" ? "enquiry.cancelled" : "enquiry.updated";
+    const title = status === "cancelled"
+        ? "A buyer cancelled an enquiry"
+        : actorRole === "buyer" && status === "pending"
+            ? "A buyer sent a follow-up"
+        : status === "responded"
+            ? "The seller replied to your enquiry"
+            : status === "accepted"
+                ? "Your enquiry was accepted"
+                : status === "rejected"
+                    ? "Your enquiry was declined"
+                    : "Your enquiry was closed";
+    const notificationDelivered = await publishNotifications([{
+        user: recipient,
+        eventKey: `enquiry:${updated._id}:${status}:${eventTimestamp}`,
+        type: eventType,
+        title,
+        message: actorRole === "seller"
+            ? "Open the enquiry to view the seller's latest update."
+            : status === "cancelled"
+                ? "The buyer cancelled their enquiry."
+                : "The buyer sent a follow-up message.",
+        targetPath: actorRole === "seller"
+            ? `/enquiries/${updated._id}`
+            : `/seller/enquiries/${updated._id}`
+    }], "Enquiry update");
     return res.status(200).json({
         success: true,
-        message: "Enquiry updated.",
+        message: notificationDelivered
+            ? "Enquiry updated."
+            : `Enquiry updated. ${NOTIFICATION_FAILURE_MESSAGE}`,
+        ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
         data: serializeEnquiry(updated)
     });
 };
@@ -109,6 +147,12 @@ export const createEnquiry = async (req, res) => {
                 message: "This listing is no longer available."
             });
         }
+        if (!animal.seller && !req.params.animalId) {
+            return res.status(409).json({
+                success: false,
+                message: "This listing is not assigned to a seller who can respond."
+            });
+        }
         if (animal.seller?.toString() === req.user.id) {
             return res.status(403).json({
                 success: false,
@@ -124,7 +168,8 @@ export const createEnquiry = async (req, res) => {
         if (existing) {
             return res.status(409).json({
                 success: false,
-                message: "You already have an open enquiry for this listing."
+                message: "You already have an open enquiry for this listing. Open it to continue the conversation.",
+                existingEnquiryId: existing._id.toString()
             });
         }
 
@@ -141,16 +186,38 @@ export const createEnquiry = async (req, res) => {
                 actorRole: "buyer"
             }]
         });
+        const notificationDelivered = await publishNotifications(animal.seller ? [{
+            user: animal.seller,
+            eventKey: `enquiry:${enquiry._id}:received`,
+            type: "enquiry.received",
+            title: "A buyer sent an enquiry",
+            message: `A buyer is interested in ${animal.title}.`,
+            targetPath: `/seller/enquiries/${enquiry._id}`
+        }] : [], "New enquiry");
         return res.status(201).json({
             success: true,
-            message: "Your enquiry has been sent to the seller.",
+            message: notificationDelivered
+                ? "Your enquiry has been sent to the seller."
+                : `Your enquiry was sent. ${NOTIFICATION_FAILURE_MESSAGE}`,
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
             data: serializeEnquiry(enquiry)
         });
     } catch (error) {
         if (error.code === 11000) {
+            let existingEnquiry;
+            try {
+                existingEnquiry = await PurchaseRequest.findOne({
+                    animal: animalId,
+                    buyer: req.user.id,
+                    status: { $in: activeStatuses }
+                }).select("_id");
+            } catch (lookupError) {
+                console.error("Existing enquiry could not be loaded after a duplicate submission:", lookupError);
+            }
             return res.status(409).json({
                 success: false,
-                message: "You already have an open enquiry for this listing."
+                message: "You already have an open enquiry for this listing. Open it to continue the conversation.",
+                ...(existingEnquiry ? { existingEnquiryId: existingEnquiry._id.toString() } : {})
             });
         }
         console.error("Enquiry submission failed:", error);
@@ -259,6 +326,46 @@ export const cancelEnquiry = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "This enquiry could not be cancelled right now."
+        });
+    }
+};
+
+export const replyToEnquiry = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Enquiry ID is invalid.");
+    }
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    if (message.length < 10 || message.length > 1000) {
+        return validationError(res, "Follow-up message must be between 10 and 1,000 characters.");
+    }
+
+    try {
+        const enquiry = await PurchaseRequest.findOne({
+            _id: req.params.id,
+            buyer: req.user.id
+        });
+        if (!enquiry) {
+            return res.status(404).json({ success: false, message: "Enquiry not found." });
+        }
+        if (normalizedStatus(enquiry.status) !== "responded") {
+            return res.status(409).json({
+                success: false,
+                message: "You can send a follow-up after the seller responds."
+            });
+        }
+        return await updateStatus({
+            enquiry,
+            status: "pending",
+            actorId: req.user.id,
+            actorRole: "buyer",
+            message,
+            res
+        });
+    } catch (error) {
+        console.error("Buyer follow-up could not be sent:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Your follow-up could not be sent right now."
         });
     }
 };

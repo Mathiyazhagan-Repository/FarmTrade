@@ -8,6 +8,12 @@ import ListingReport from "../Models/ListingReport.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
 import User from "../Models/User.js";
 import {
+    isPublicAvailableListing,
+    NOTIFICATION_FAILURE_MESSAGE,
+    notifyFavoriteOwnersListingUnavailable,
+    publishNotifications
+} from "../Utils/notifications.js";
+import {
     includeLegacyAvailableListings,
     parseMarketplaceQuery,
     withPublicVisibility
@@ -691,6 +697,11 @@ export const updateAnimal = async (req, res) => {
     try {
         const parsed = await parseAnimalInput(req.body || {}, req.files || {}, { partial: true });
         if (parsed.error) return sendQueryError(res, parsed.error);
+        const visibilityMayChange = ["availability", "reviewStatus", "archivedAt"]
+            .some((field) => Object.hasOwn(parsed.input, field));
+        const previousAnimal = visibilityMayChange
+            ? await Animal.findById(req.params.id)
+            : null;
         const animal = await Animal.findByIdAndUpdate(req.params.id, parsed.input, {
             new: true,
             runValidators: true
@@ -700,9 +711,23 @@ export const updateAnimal = async (req, res) => {
             return res.status(404).json({ success: false, message: "Listing not found." });
         }
 
+        const notificationDelivered = !isPublicAvailableListing(previousAnimal) ||
+            isPublicAvailableListing(animal)
+            ? true
+            : await notifyFavoriteOwnersListingUnavailable(
+                animal,
+                animal.archivedAt
+                    ? "archived"
+                    : animal.reviewStatus && animal.reviewStatus !== "approved"
+                        ? "under review"
+                        : animal.availability
+            );
         return res.status(200).json({
             success: true,
-            message: "Listing updated.",
+            message: notificationDelivered
+                ? "Listing updated."
+                : `Listing updated. ${NOTIFICATION_FAILURE_MESSAGE}`,
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
             data: animal
         });
     } catch (error) {
@@ -728,9 +753,13 @@ export const deleteAnimal = async (req, res) => {
             return res.status(404).json({ success: false, message: "Listing not found." });
         }
 
+        const notificationDelivered = await notifyFavoriteOwnersListingUnavailable(animal, "removed");
         return res.status(200).json({
             success: true,
-            message: "Listing deleted."
+            message: notificationDelivered
+                ? "Listing deleted."
+                : `Listing deleted. ${NOTIFICATION_FAILURE_MESSAGE}`,
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {})
         });
     } catch (error) {
         console.error("Listing deletion failed:", error);
@@ -1055,6 +1084,7 @@ export const updateSellerAnimal = async (req, res) => {
         }
 
         const currentImages = imageUrls(animal);
+        const wasPublicAndAvailable = isPublicAvailableListing(animal);
         const retainedResult = parseRetainedImages(req.body?.existingImages, currentImages);
         if (retainedResult.error) {
             return rejectUploadedListing(res, files, 400, retainedResult.error);
@@ -1102,6 +1132,9 @@ export const updateSellerAnimal = async (req, res) => {
         });
         await animal.save();
 
+        const notificationDelivered = !wasPublicAndAvailable || isPublicAvailableListing(animal)
+            ? true
+            : await notifyFavoriteOwnersListingUnavailable(animal, "temporarily unavailable while it is reviewed");
         const removedImages = currentImages.filter((image) => !nextImages.includes(image));
         const warning = cleanupWarning(
             await removeUnreferencedImages(removedImages, animal._id),
@@ -1110,10 +1143,14 @@ export const updateSellerAnimal = async (req, res) => {
         const message = warning || (
             saveAsDraft ? "Listing saved as a draft." : "Listing updated and submitted for review."
         );
+        const responseMessage = notificationDelivered
+            ? message
+            : `${message} ${NOTIFICATION_FAILURE_MESSAGE}`;
         return res.status(200).json({
             success: true,
-            message,
+            message: responseMessage,
             ...(warning ? { cleanupWarning: warning } : {}),
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
             data: animal
         });
     } catch (error) {
@@ -1146,6 +1183,7 @@ const updateOwnedSellerAnimalStatus = async (req, res, requestedStatus, { allowU
         if (!animal) {
             return res.status(404).json({ success: false, message: "Listing not found." });
         }
+        const wasPublicAndAvailable = isPublicAvailableListing(animal);
         if (requestedStatus === "archived") {
             animal.archivedAt = animal.archivedAt || new Date();
         } else if (requestedStatus === "restore") {
@@ -1167,13 +1205,17 @@ const updateOwnedSellerAnimalStatus = async (req, res, requestedStatus, { allowU
             animal.archivedAt = null;
         }
         await animal.save();
+        const notificationDelivered = !wasPublicAndAvailable || isPublicAvailableListing(animal)
+            ? true
+            : await notifyFavoriteOwnersListingUnavailable(animal, animal.archivedAt ? "archived" : animal.availability);
         return res.status(200).json({
             success: true,
-            message: requestedStatus === "archived"
+            message: `${requestedStatus === "archived"
                 ? "Listing archived."
                 : requestedStatus === "restore"
                     ? "Listing restored."
-                    : "Listing status updated.",
+                    : "Listing status updated."}${notificationDelivered ? "" : ` ${NOTIFICATION_FAILURE_MESSAGE}`}`,
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
             data: animal
         });
     } catch (error) {
@@ -1213,14 +1255,16 @@ export const deleteSellerAnimal = async (req, res) => {
         }
         const removedImages = imageUrls(animal);
         await animal.deleteOne();
+        const notificationDelivered = await notifyFavoriteOwnersListingUnavailable(animal, "removed");
         const warning = cleanupWarning(
             await removeUnreferencedImages(removedImages, animal._id),
             "deleting"
         );
         return res.status(200).json({
             success: true,
-            message: warning || "Listing deleted.",
-            ...(warning ? { cleanupWarning: warning } : {})
+            message: `${warning || "Listing deleted."}${notificationDelivered ? "" : ` ${NOTIFICATION_FAILURE_MESSAGE}`}`,
+            ...(warning ? { cleanupWarning: warning } : {}),
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {})
         });
     } catch (error) {
         console.error("Seller listing deletion failed:", error);
@@ -1299,9 +1343,20 @@ export const reviewSellerAnimal = async (req, res) => {
                 message: "Only listings awaiting review can be reviewed."
             });
         }
+        const notificationDelivered = await publishNotifications([{
+            user: animal.seller,
+            eventKey: `listing:${animal._id}:review:${status}:${Date.now()}`,
+            type: "listing.review",
+            title: status === "approved" ? "Your listing is approved" : "Changes requested on your listing",
+            message: status === "approved"
+                ? `${animal.title} is approved and ready for the marketplace.`
+                : `${animal.title} was not approved. Review the listing and submit your changes.`,
+            targetPath: `/seller/listings/${animal._id}`
+        }], "Listing review");
         return res.status(200).json({
             success: true,
-            message: status === "approved" ? "Listing approved." : "Listing rejected.",
+            message: `${status === "approved" ? "Listing approved." : "Listing rejected."}${notificationDelivered ? "" : ` ${NOTIFICATION_FAILURE_MESSAGE}`}`,
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
             data: animal
         });
     } catch (error) {

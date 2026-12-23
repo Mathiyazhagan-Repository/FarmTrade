@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, Clock3, MessageCircle, Sprout } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import api from '../../Services/api'
@@ -32,9 +32,9 @@ const Enquiries = ({ mode = 'buyer' }) => {
     loadEnquiries()
   }, [loadEnquiries])
 
-  const pendingCount = useMemo(() => enquiries.filter((enquiry) => (
-    enquiry.status === 'pending' || enquiry.status === 'responded'
-  )).length, [enquiries])
+  const pendingCount = enquiries.filter((enquiry) => (
+    enquiry.status === 'pending' || (!isSeller && enquiry.status === 'responded')
+  )).length
   const detailBase = isSeller ? '/seller/enquiries' : '/enquiries'
 
   return (

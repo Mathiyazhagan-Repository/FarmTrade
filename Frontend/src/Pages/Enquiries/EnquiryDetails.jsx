@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Check, Clock3, MapPin, MessageCircle, Send } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import api from '../../Services/api'
@@ -26,6 +26,7 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const [responseMessage, setResponseMessage] = useState('')
+  const [followUpMessage, setFollowUpMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
 
@@ -53,7 +54,7 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
   const imageUrl = animalImage
     ? animalImage.startsWith('http') ? animalImage : `${import.meta.env.VITE_API_URL || ''}${animalImage}`
     : ''
-  const availableTransitions = useMemo(() => sellerTransitions[enquiry?.status] || [], [enquiry?.status])
+  const availableTransitions = sellerTransitions[enquiry?.status] || []
   const history = enquiry?.statusHistory?.length
     ? enquiry.statusHistory
     : enquiry ? [{ status: enquiry.status, actorRole: 'buyer', message: '', createdAt: enquiry.createdAt }] : []
@@ -96,6 +97,25 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
     }
   }
 
+  const sendFollowUp = async (event) => {
+    event.preventDefault()
+    try {
+      setSaving(true)
+      setActionError('')
+      setNotice('')
+      const response = await api.put(`/api/enquiries/${id}/follow-up`, {
+        message: followUpMessage.trim(),
+      })
+      setEnquiry(response.data.data)
+      setFollowUpMessage('')
+      setNotice('Your follow-up has been sent to the seller.')
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || 'Your follow-up could not be sent.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   if (loading) return <div className="page-shell enquiry-loading" role="status">Loading enquiry…</div>
   if (error || !enquiry) {
     return (
@@ -109,6 +129,7 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
   }
 
   const canCancel = viewer === 'buyer' && enquiry.status === 'pending'
+  const canFollowUp = viewer === 'buyer' && enquiry.status === 'responded'
   const canSellerUpdate = viewer === 'seller' && availableTransitions.length > 0
   const backPath = isSeller ? '/seller/enquiries' : '/enquiries'
 
@@ -150,11 +171,39 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
             </section>
           )}
 
+          {canFollowUp && (
+            <form className="enquiry-seller-actions" onSubmit={sendFollowUp}>
+              <p className="section-kicker">Continue the conversation</p>
+              <h2>Send a follow-up</h2>
+              <FormField
+                id="enquiry-buyer-follow-up"
+                label="Your message to the seller"
+                hint="10–1,000 characters. Your follow-up will stay in this enquiry."
+              >
+                <textarea
+                  id="enquiry-buyer-follow-up"
+                  className="form-control"
+                  rows="4"
+                  minLength={10}
+                  maxLength={1000}
+                  required
+                  value={followUpMessage}
+                  onChange={(event) => setFollowUpMessage(event.target.value)}
+                />
+              </FormField>
+              <div className="enquiry-action-buttons">
+                <Button type="submit" disabled={saving || followUpMessage.trim().length < 10}>
+                  <Send size={16} aria-hidden="true" /> {saving ? 'Sending…' : 'Send follow-up'}
+                </Button>
+              </div>
+            </form>
+          )}
+
           <section className="enquiry-timeline" aria-labelledby="enquiry-timeline-heading">
             <div className="enquiry-timeline-heading">
               <div>
                 <p className="section-kicker">The conversation</p>
-                <h2 id="enquiry-timeline-heading">Status history</h2>
+                <h2 id="enquiry-timeline-heading">Conversation history</h2>
               </div>
               <span><Clock3 size={15} aria-hidden="true" /> Updated {formatEnquiryDate(enquiry.updatedAt || enquiry.createdAt, true)}</span>
             </div>
@@ -166,7 +215,11 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
                   </span>
                   <div>
                     <div className="enquiry-timeline-event">
-                      <strong>{enquiryStatusLabels[entry.status] || 'Updated'}</strong>
+                      <strong>
+                        {entry.actorRole === 'buyer' && entry.status === 'pending' && entry.message
+                          ? 'Buyer follow-up'
+                          : enquiryStatusLabels[entry.status] || 'Updated'}
+                      </strong>
                       <time dateTime={entry.createdAt}>{formatEnquiryDate(entry.createdAt, true)}</time>
                     </div>
                     <p>{entry.actorRole === 'seller' ? 'Seller update' : 'Buyer update'}</p>

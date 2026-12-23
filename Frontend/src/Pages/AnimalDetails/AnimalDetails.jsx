@@ -28,6 +28,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const [reportOpen, setReportOpen] = useState(false)
   const [enquiryMessage, setEnquiryMessage] = useState('')
   const [enquirySubmitted, setEnquirySubmitted] = useState(false)
+  const [existingEnquiryId, setExistingEnquiryId] = useState('')
   const [report, setReport] = useState({ reason: 'other', details: '' })
   const [submitting, setSubmitting] = useState(false)
   const [favoritePending, setFavoritePending] = useState(false)
@@ -135,6 +136,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       setSubmitting(true)
       setActionError('')
       setEnquirySubmitted(false)
+      setExistingEnquiryId('')
       const response = await api.post('/api/enquiries', {
         animalId: animal._id,
         message: enquiryMessage.trim(),
@@ -145,6 +147,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       setEnquiryOpen(false)
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'Your purchase request could not be submitted.')
+      setExistingEnquiryId(requestError.response?.data?.existingEnquiryId || '')
     } finally {
       setSubmitting(false)
     }
@@ -283,13 +286,13 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
             </section>
           )}
           <div className="details-actions">
-            {canRequest && isAvailable && (
+            {canRequest && isAvailable && seller && (
               <Button type="button" onClick={() => { setActionError(''); setEnquirySubmitted(false); setEnquiryOpen(true) }}>Enquire about this listing</Button>
             )}
-            {!session && isAvailable && (
+            {!session && isAvailable && seller && (
               <Link to="/login" className="button button-primary">Sign in to enquire</Link>
             )}
-            {seller && isAvailable && <Button type="button" variant="secondary" onClick={() => { setActionError(''); setContactOpen(true) }}>Contact seller</Button>}
+            {seller && isAvailable && <Button type="button" variant="secondary" onClick={() => { setActionError(''); setContactOpen(true) }}>Contact FarmTrade</Button>}
             <Button type="button" variant="secondary" onClick={shareListing}><Share2 size={17} aria-hidden="true" />Share listing</Button>
             {canRequest && <Button type="button" variant="ghost" onClick={() => { setActionError(''); setReportOpen(true) }}>Report listing</Button>}
             <Link to="/browse" className="details-continue-link">Continue browsing</Link>
@@ -310,16 +313,32 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       </section>
 
       {seller && (
-        <Modal open={contactOpen} title={`Contact ${sellerName || 'seller'}`} description="Your message will be saved for review by the FarmTrade team." onClose={() => setContactOpen(false)}>
+        <Modal open={contactOpen} title="Ask FarmTrade about this seller" description="Your message will be saved for review by the FarmTrade team." onClose={() => setContactOpen(false)}>
           <ContactInquiryForm type="seller" sellerId={seller._id} animalId={animal._id} />
         </Modal>
       )}
       <Modal open={enquiryOpen} title="Enquire about this listing" description="Your message goes to the seller. It does not place an order or take payment." onClose={() => setEnquiryOpen(false)}>
         <form className="form-grid" onSubmit={submitEnquiry}>
-          <FormField id="purchase-message" label="Your message to the seller" hint="10–1,000 characters. Do not include payment details.">
-            <textarea id="purchase-message" className="form-control" rows="4" minLength={10} maxLength={1000} value={enquiryMessage} onChange={(event) => setEnquiryMessage(event.target.value)} required />
+          <FormField id="enquiry-message" label="Your message to the seller" hint="10–1,000 characters. Do not include payment details.">
+            <textarea id="enquiry-message" className="form-control" rows="4" minLength={10} maxLength={1000} value={enquiryMessage} onChange={(event) => setEnquiryMessage(event.target.value)} required />
           </FormField>
-          {actionError && <p className="form-error form-grid-full" role="alert">{actionError}</p>}
+          {actionError && (
+            <p
+              className={`${existingEnquiryId ? 'auth-notice' : 'form-error'} form-grid-full`}
+              role={existingEnquiryId ? 'status' : 'alert'}
+            >
+              {actionError}
+            </p>
+          )}
+          {existingEnquiryId && (
+            <Link
+              to={`/enquiries/${existingEnquiryId}`}
+              className="button button-secondary form-grid-full"
+              onClick={() => setEnquiryOpen(false)}
+            >
+              View existing enquiry
+            </Link>
+          )}
           <div className="form-grid-full"><Button type="submit" disabled={submitting}>{submitting ? 'Sending enquiry…' : 'Send enquiry'}</Button></div>
         </form>
       </Modal>

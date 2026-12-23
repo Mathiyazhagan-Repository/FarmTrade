@@ -88,6 +88,12 @@ const WorkspaceLinks = ({ items, onNavigate, notificationCount = 0 }) => (
   </>
 )
 
+const formatNotificationTime = (date) => {
+  const timestamp = new Date(date)
+  if (Number.isNaN(timestamp.getTime())) return ''
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp)
+}
+
 const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const navigate = useNavigate()
   const location = useLocation()
@@ -98,17 +104,27 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const [isScrolled, setIsScrolled] = useState(false)
   const [session, setSession] = useState(getSession)
   const [adminNotifications, setAdminNotifications] = useState({ total: 0, recent: [] })
+  const [accountNotifications, setAccountNotifications] = useState({ notifications: [], unreadCount: 0 })
   const [notificationsLoading, setNotificationsLoading] = useState(false)
   const [notificationsError, setNotificationsError] = useState('')
+  const [accountNotificationsLoading, setAccountNotificationsLoading] = useState(false)
+  const [accountNotificationsError, setAccountNotificationsError] = useState('')
+  const [accountNotificationsRefresh, setAccountNotificationsRefresh] = useState(0)
+  const [markingAllRead, setMarkingAllRead] = useState(false)
   const token = session?.token
   const name = session?.name
   const role = session?.role || 'user'
   const notificationCount = adminNotifications.total
+  const isAccountRole = role === 'user' || role === 'seller'
   const workspaceItems = role === 'admin' ? adminLinks : role === 'seller' ? sellerLinks : buyerLinks
   const profilePath = role === 'user' ? '/account' : role === 'seller' ? '/seller/profile' : '/profile'
 
   useEffect(() => {
-    const refreshSession = () => setSession(getSession())
+    const refreshSession = () => {
+      setSession(getSession())
+      setAccountNotifications({ notifications: [], unreadCount: 0 })
+      setAccountNotificationsError('')
+    }
     window.addEventListener('farmtrade:session-changed', refreshSession)
     window.addEventListener('storage', refreshSession)
     return () => {
@@ -158,6 +174,47 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   }, [role, token])
 
   useEffect(() => {
+    if (!isAccountRole || !token) {
+      setAccountNotifications({ notifications: [], unreadCount: 0 })
+      setAccountNotificationsError('')
+      setAccountNotificationsLoading(false)
+      return undefined
+    }
+
+    let active = true
+    setAccountNotifications({ notifications: [], unreadCount: 0 })
+    setAccountNotificationsError('')
+    const loadNotifications = async () => {
+      try {
+        setAccountNotificationsLoading(true)
+        const response = await api.get('/api/notifications')
+        if (active) {
+          setAccountNotifications(response.data.data)
+          setAccountNotificationsError('')
+        }
+      } catch (requestError) {
+        console.error('Account notifications could not be loaded:', requestError)
+        if (active) {
+          setAccountNotificationsError(
+            requestError.response?.data?.message || 'Notifications could not be loaded. Try again.'
+          )
+        }
+      } finally {
+        if (active) setAccountNotificationsLoading(false)
+      }
+    }
+
+    loadNotifications()
+    const interval = window.setInterval(loadNotifications, 45_000)
+    window.addEventListener('farmtrade:notifications-updated', loadNotifications)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      window.removeEventListener('farmtrade:notifications-updated', loadNotifications)
+    }
+  }, [accountNotificationsRefresh, isAccountRole, token])
+
+  useEffect(() => {
     const savedToken = localStorage.getItem('token')
     if (!savedToken) return undefined
 
@@ -202,6 +259,48 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
     }
   }
   const closeMenu = () => setMenuOpen(false)
+  const openAccountNotification = async (notification) => {
+    if (!notification.readAt) {
+      try {
+        await api.patch(`/api/notifications/${notification.id}/read`)
+        setAccountNotifications((current) => ({
+          ...current,
+          unreadCount: Math.max(0, current.unreadCount - 1),
+          notifications: current.notifications.map((item) => (
+            item.id === notification.id ? { ...item, readAt: new Date().toISOString() } : item
+          ))
+        }))
+      } catch (requestError) {
+        console.error('Notification could not be marked as read:', requestError)
+        setAccountNotificationsError(
+          requestError.response?.data?.message || 'This update could not be opened. Try again.'
+        )
+        return
+      }
+    }
+    if (notificationsRef.current) notificationsRef.current.open = false
+    navigate(notification.targetPath)
+  }
+  const markAllAccountNotificationsRead = async () => {
+    setMarkingAllRead(true)
+    try {
+      await api.patch('/api/notifications/read-all')
+      const readAt = new Date().toISOString()
+      setAccountNotifications((current) => ({
+        ...current,
+        unreadCount: 0,
+        notifications: current.notifications.map((item) => ({ ...item, readAt: item.readAt || readAt }))
+      }))
+      setAccountNotificationsError('')
+    } catch (requestError) {
+      console.error('Notifications could not be marked as read:', requestError)
+      setAccountNotificationsError(
+        requestError.response?.data?.message || 'Updates could not be marked as read. Try again.'
+      )
+    } finally {
+      setMarkingAllRead(false)
+    }
+  }
 
   return (
     <header className={`site-header${location.pathname === '/' ? ' site-header-home' : ''}${isScrolled ? ' is-scrolled' : ''}`}>
@@ -219,7 +318,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
           <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/contact">Contact</NavLink>
         </nav>
 
-        <div className="header-actions">
+        <div className={`header-actions${isAccountRole && token ? ' has-account-notifications' : ''}`}>
           {token ? (
             <>
               {role === 'admin' && (
@@ -268,6 +367,73 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
                       Open inbox
                     </Link>
                   </div>
+                </details>
+              )}
+              {isAccountRole && (
+                <details className="account-notifications-menu" ref={notificationsRef}>
+                  <summary aria-label={`Notifications${accountNotifications.unreadCount ? `, ${accountNotifications.unreadCount} unread` : ''}`}>
+                    <Bell size={19} aria-hidden="true" />
+                    {accountNotifications.unreadCount > 0 && (
+                      <span className="account-notification-count" aria-hidden="true">
+                        {accountNotifications.unreadCount > 99 ? '99+' : accountNotifications.unreadCount}
+                      </span>
+                    )}
+                  </summary>
+                  <section className="account-notifications-popover" aria-label="Notifications">
+                    <div className="account-notifications-heading">
+                      <div>
+                        <strong>Your updates</strong>
+                        <span>{role === 'seller' ? 'Seller activity' : 'Buyer activity'}</span>
+                      </div>
+                      {accountNotifications.unreadCount > 0 && (
+                        <button
+                          type="button"
+                          className="account-notifications-mark-read"
+                          onClick={markAllAccountNotificationsRead}
+                          disabled={markingAllRead}
+                        >
+                          {markingAllRead ? 'Updating…' : 'Mark all read'}
+                        </button>
+                      )}
+                    </div>
+                    {accountNotificationsLoading && accountNotifications.notifications.length === 0 && (
+                      <p className="account-notifications-state" role="status">Gathering your latest updates…</p>
+                    )}
+                    {accountNotificationsError && (
+                      <div className="account-notifications-error" role="alert">
+                        <p>{accountNotificationsError}</p>
+                        <button type="button" onClick={() => setAccountNotificationsRefresh((value) => value + 1)}>
+                          Try again
+                        </button>
+                      </div>
+                    )}
+                    {!accountNotificationsLoading && !accountNotificationsError &&
+                      accountNotifications.notifications.length === 0 && (
+                        <p className="account-notifications-state">Your updates will appear here.</p>
+                      )}
+                    {accountNotifications.notifications.length > 0 && (
+                      <div className="account-notifications-list">
+                        {accountNotifications.notifications.map((notification) => (
+                          <button
+                            type="button"
+                            className={`account-notification-item${notification.readAt ? '' : ' is-unread'}`}
+                            key={notification.id}
+                            onClick={() => openAccountNotification(notification)}
+                          >
+                            <span className="account-notification-item-icon">
+                              <Bell size={16} aria-hidden="true" />
+                            </span>
+                            <span className="account-notification-item-copy">
+                              <strong>{notification.title}</strong>
+                              <small>{notification.message}</small>
+                              <time dateTime={notification.createdAt}>{formatNotificationTime(notification.createdAt)}</time>
+                            </span>
+                            {!notification.readAt && <span className="account-notification-unread-dot" aria-label="Unread" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
                 </details>
               )}
               <NavLink
