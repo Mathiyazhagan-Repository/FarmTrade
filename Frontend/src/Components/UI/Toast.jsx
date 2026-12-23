@@ -7,7 +7,7 @@ const icons = {
   info: Info,
 }
 
-const Toast = ({ message, type = 'success', onDismiss }) => {
+const Toast = ({ message, title, action, type = 'success', onDismiss }) => {
   useEffect(() => {
     if (!message) return undefined
 
@@ -20,9 +20,13 @@ const Toast = ({ message, type = 'success', onDismiss }) => {
   const Icon = icons[type] || icons.info
 
   return (
-    <div className={`toast toast-${type}`} role={type === 'error' ? 'alert' : 'status'}>
+    <div className={`toast toast-${type}`} role={type === 'error' ? 'alert' : 'status'} aria-atomic="true">
       <Icon size={19} aria-hidden="true" />
-      <p>{message}</p>
+      <div className="toast-copy">
+        {title && <strong>{title}</strong>}
+        <p>{message}</p>
+        {action}
+      </div>
       <button type="button" className="icon-button" onClick={onDismiss} aria-label="Dismiss notification">
         <X size={18} aria-hidden="true" />
       </button>

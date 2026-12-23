@@ -9,6 +9,7 @@ import Button from '../../Components/UI/Button'
 import FormField from '../../Components/UI/FormField'
 import ImageGallery from '../../Components/UI/ImageGallery'
 import Modal from '../../Components/UI/Modal'
+import Toast from '../../Components/UI/Toast'
 import { ErrorState, LoadingSkeleton } from '../../Components/UI/Feedback'
 import formatCurrency from '../../Utils/formatCurrency'
 import getAnimalPriceUnitLabel from '../../Utils/getAnimalPriceUnitLabel'
@@ -27,14 +28,14 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const [enquiryOpen, setEnquiryOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const [enquiryMessage, setEnquiryMessage] = useState('')
-  const [enquirySubmitted, setEnquirySubmitted] = useState(false)
-  const [createdEnquiryId, setCreatedEnquiryId] = useState('')
   const [existingEnquiryId, setExistingEnquiryId] = useState('')
   const [report, setReport] = useState({ reason: 'other', details: '' })
   const [submitting, setSubmitting] = useState(false)
   const [favoritePending, setFavoritePending] = useState(false)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
+  const [toast, setToast] = useState(null)
+  const dismissToast = useCallback(() => setToast(null), [])
 
   const fetchAnimal = useCallback(async () => {
     try {
@@ -93,7 +94,6 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
     setFavoritePending(true)
     setActionError('')
     setNotice('')
-    setEnquirySubmitted(false)
     try {
       await onToggleFavorite(animal._id, shouldSave, animal)
       setNotice(shouldSave ? 'Added to your favorites.' : 'Removed from your favorites.')
@@ -108,7 +108,6 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const shareListing = async () => {
     setActionError('')
     setNotice('')
-    setEnquirySubmitted(false)
     const shareData = {
       title: animal.title,
       text: `${animal.title} on FarmTrade`,
@@ -136,16 +135,22 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
     try {
       setSubmitting(true)
       setActionError('')
-      setEnquirySubmitted(false)
-      setCreatedEnquiryId('')
       setExistingEnquiryId('')
       const response = await api.post('/api/enquiries', {
         animalId: animal._id,
         message: enquiryMessage.trim(),
       })
-      setNotice(response.data.message)
-      setEnquirySubmitted(true)
-      setCreatedEnquiryId(response.data.data.id)
+      setNotice('')
+      setToast({
+        title: 'Enquiry sent',
+        message: 'The seller has been notified. You can follow the conversation in My enquiries.',
+        action: (
+          <Link className="toast-action" to={`/enquiries/${response.data.data.id}`}>
+            View this enquiry
+          </Link>
+        ),
+        type: 'success',
+      })
       setEnquiryMessage('')
       setEnquiryOpen(false)
       window.dispatchEvent(new Event('farmtrade:notifications-updated'))
@@ -162,7 +167,6 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
     try {
       setSubmitting(true)
       setActionError('')
-      setEnquirySubmitted(false)
       const response = await api.post(`/api/inquiries/animals/${animal._id}/reports`, {
         reason: report.reason,
         details: report.details.trim(),
@@ -205,11 +209,6 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       {notice && (
         <p className="auth-notice details-notice" role="status">
           {notice}
-          {enquirySubmitted && (
-            <> <Link to={createdEnquiryId ? `/enquiries/${createdEnquiryId}` : '/enquiries'}>
-              View this enquiry
-            </Link></>
-          )}
         </p>
       )}
       {actionError && <p className="form-error details-notice" role="alert">{actionError}</p>}
@@ -295,7 +294,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           )}
           <div className="details-actions">
             {canRequest && isAvailable && seller && (
-              <Button type="button" onClick={() => { setActionError(''); setEnquirySubmitted(false); setEnquiryOpen(true) }}>Enquire about this listing</Button>
+              <Button type="button" onClick={() => { setActionError(''); setEnquiryOpen(true) }}>Enquire about this listing</Button>
             )}
             {!session && isAvailable && seller && (
               <Link to="/login" className="button button-primary">Sign in to enquire</Link>
@@ -373,6 +372,13 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           <div className="form-grid-full"><Button type="submit" disabled={submitting}>{submitting ? 'Sending report…' : 'Send report'}</Button></div>
         </form>
       </Modal>
+      <Toast
+        message={toast?.message}
+        title={toast?.title}
+        action={toast?.action}
+        type={toast?.type}
+        onDismiss={dismissToast}
+      />
     </div>
   )
 }

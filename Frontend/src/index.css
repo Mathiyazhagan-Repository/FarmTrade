@@ -2386,17 +2386,66 @@ h2,
   background: #fff;
   box-shadow: 0 12px 36px rgb(34 49 40 / 17%);
   color: var(--color-pine);
+  animation: toast-arrive 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.toast-success {
+  border-color: #b7d2bd;
+  border-left: 4px solid #286747;
 }
 
 .toast-error {
+  border-left: 4px solid var(--color-danger);
   color: var(--color-danger);
 }
 
-.toast p {
+.toast-copy {
   flex: 1;
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.toast-copy strong {
+  color: var(--color-pine);
+  font-size: 14px;
+}
+
+.toast p {
   margin: 0;
   color: var(--color-ink);
   font-size: 14px;
+  line-height: 1.45;
+}
+
+.toast-action {
+  width: fit-content;
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-pine);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.toast-action:hover {
+  color: #8a6413;
+}
+
+@keyframes toast-arrive {
+  from { transform: translate3d(0, 12px, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
 }
 
 .auth-shell {
@@ -9132,6 +9181,8 @@ h2,
 }
 
 .farmtrade-theme .enquiry-list-card {
+  position: relative;
+  overflow: hidden;
   padding: 20px 22px 17px;
   border: 1px solid rgb(36 83 61 / 13%);
   border-radius: 15px;
@@ -9152,12 +9203,38 @@ h2,
 }
 
 .farmtrade-theme .enquiry-list-card-top,
-.farmtrade-theme .enquiry-list-footer,
-.farmtrade-theme .enquiry-list-title {
+.farmtrade-theme .enquiry-list-footer {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
+}
+
+.farmtrade-theme .enquiry-list-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+}
+
+.farmtrade-theme .enquiry-list-image {
+  display: grid;
+  width: 68px;
+  height: 62px;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #e8eee6;
+  object-fit: cover;
+}
+
+.farmtrade-theme .enquiry-list-image-empty {
+  color: #42644b;
+}
+
+.farmtrade-theme .enquiry-list-title {
+  min-width: 0;
 }
 
 .farmtrade-theme .enquiry-list-title .section-kicker {
@@ -9703,13 +9780,27 @@ h2,
   }
 
   .farmtrade-theme .enquiry-list-card-top {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 9px;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .farmtrade-theme .enquiry-list-identity {
+    gap: 10px;
+  }
+
+  .farmtrade-theme .enquiry-list-image {
+    width: 54px;
+    height: 54px;
   }
 
   .farmtrade-theme .enquiry-list-title h3 {
     font-size: 17px;
+  }
+
+  .farmtrade-theme .enquiry-list-card-top .enquiry-status {
+    min-height: 26px;
+    padding: 4px 8px;
+    font-size: 10px;
   }
 
   .farmtrade-theme .enquiry-list-footer {

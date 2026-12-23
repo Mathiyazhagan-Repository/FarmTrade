@@ -36,6 +36,9 @@ const Enquiries = ({ mode = 'buyer' }) => {
     enquiry.status === 'pending' || (!isSeller && enquiry.status === 'responded')
   )).length
   const detailBase = isSeller ? '/seller/enquiries' : '/enquiries'
+  const listingImageUrl = (image) => (
+    image?.startsWith('http') ? image : `${import.meta.env.VITE_API_URL || ''}${image || ''}`
+  )
 
   return (
     <div className={`page-shell enquiry-page${isSeller ? ' enquiry-page-seller' : ''}`}>
@@ -88,9 +91,25 @@ const Enquiries = ({ mode = 'buyer' }) => {
           {enquiries.map((enquiry) => (
             <article className="enquiry-list-card" key={enquiry.id}>
               <div className="enquiry-list-card-top">
-                <div className="enquiry-list-title">
-                  <p className="section-kicker">{isSeller ? enquiry.buyer?.name || 'Buyer' : 'Listing enquiry'}</p>
-                  <h3>{enquiry.animal?.title || 'Listing unavailable'}</h3>
+                <div className="enquiry-list-identity">
+                  {enquiry.animal?.image ? (
+                    <img
+                      className="enquiry-list-image"
+                      src={listingImageUrl(enquiry.animal.image)}
+                      alt=""
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="enquiry-list-image enquiry-list-image-empty" aria-hidden="true">
+                      <Sprout size={22} />
+                    </span>
+                  )}
+                  <div className="enquiry-list-title">
+                    <p className="section-kicker">
+                      {isSeller ? `From ${enquiry.buyer?.name || 'a buyer'}` : 'Your enquiry'}
+                    </p>
+                    <h3>{enquiry.animal?.title || 'Listing unavailable'}</h3>
+                  </div>
                 </div>
                 <span className={`enquiry-status enquiry-status-${enquiry.status}`}>
                   {enquiryStatusLabels[enquiry.status] || 'Updated'}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Bell,
@@ -19,6 +19,7 @@ import {
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
 import { clearSession, getSession, getSessionExpiration } from '../../Services/authSession'
+import Toast from '../UI/Toast'
 
 const buyerLinks = [
   { label: 'Dashboard', to: '/dashboard', Icon: LayoutDashboard },
@@ -111,7 +112,9 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const [accountNotificationsLoading, setAccountNotificationsLoading] = useState(false)
   const [accountNotificationsError, setAccountNotificationsError] = useState('')
   const [accountNotificationsRefresh, setAccountNotificationsRefresh] = useState(0)
+  const [accountToast, setAccountToast] = useState(null)
   const [markingAllRead, setMarkingAllRead] = useState(false)
+  const accountNotificationIdsRef = useRef(null)
   const token = session?.token
   const name = session?.name
   const role = session?.role || 'user'
@@ -119,6 +122,29 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const isAccountRole = role === 'user' || role === 'seller'
   const workspaceItems = role === 'admin' ? adminLinks : role === 'seller' ? sellerLinks : buyerLinks
   const profilePath = role === 'user' ? '/account' : role === 'seller' ? '/seller/profile' : '/profile'
+  const dismissAccountToast = useCallback(() => setAccountToast(null), [])
+  const openAccountNotification = useCallback(async (notification) => {
+    if (!notification.readAt) {
+      try {
+        await api.patch(`/api/notifications/${notification.id}/read`)
+        setAccountNotifications((current) => ({
+          ...current,
+          unreadCount: Math.max(0, current.unreadCount - 1),
+          notifications: current.notifications.map((item) => (
+            item.id === notification.id ? { ...item, readAt: new Date().toISOString() } : item
+          ))
+        }))
+      } catch (requestError) {
+        console.error('Notification could not be marked as read:', requestError)
+        setAccountNotificationsError(
+          requestError.response?.data?.message || 'This update could not be opened. Try again.'
+        )
+        return
+      }
+    }
+    if (notificationsRef.current) notificationsRef.current.open = false
+    navigate(notification.targetPath)
+  }, [navigate])
 
   useEffect(() => {
     const refreshSession = () => {
@@ -179,10 +205,13 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
       setAccountNotifications({ notifications: [], unreadCount: 0 })
       setAccountNotificationsError('')
       setAccountNotificationsLoading(false)
+      setAccountToast(null)
+      accountNotificationIdsRef.current = null
       return undefined
     }
 
     let active = true
+    accountNotificationIdsRef.current = null
     setAccountNotifications({ notifications: [], unreadCount: 0 })
     setAccountNotificationsError('')
     const loadNotifications = async () => {
@@ -190,8 +219,37 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
         setAccountNotificationsLoading(true)
         const response = await api.get('/api/notifications')
         if (active) {
+          const nextNotifications = response.data.data.notifications
+          const previousIds = accountNotificationIdsRef.current
+          const newNotification = previousIds
+            ? nextNotifications.find((notification) => (
+              !previousIds.has(notification.id) &&
+              !notification.readAt &&
+              notification.type !== 'enquiry.sent'
+            ))
+            : null
+          accountNotificationIdsRef.current = new Set(nextNotifications.map((notification) => notification.id))
           setAccountNotifications(response.data.data)
           setAccountNotificationsError('')
+          if (newNotification) {
+            setAccountToast({
+              title: newNotification.title,
+              message: newNotification.message,
+              action: (
+                <button
+                  type="button"
+                  className="toast-action"
+                  onClick={() => {
+                    setAccountToast(null)
+                    openAccountNotification(newNotification)
+                  }}
+                >
+                  Open update
+                </button>
+              ),
+              type: 'success',
+            })
+          }
         }
       } catch (requestError) {
         console.error('Account notifications could not be loaded:', requestError)
@@ -222,7 +280,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       window.removeEventListener('farmtrade:notifications-updated', loadNotifications)
     }
-  }, [accountNotificationsRefresh, isAccountRole, token])
+  }, [accountNotificationsRefresh, isAccountRole, openAccountNotification, token])
 
   useEffect(() => {
     const savedToken = localStorage.getItem('token')
@@ -269,28 +327,6 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
     }
   }
   const closeMenu = () => setMenuOpen(false)
-  const openAccountNotification = async (notification) => {
-    if (!notification.readAt) {
-      try {
-        await api.patch(`/api/notifications/${notification.id}/read`)
-        setAccountNotifications((current) => ({
-          ...current,
-          unreadCount: Math.max(0, current.unreadCount - 1),
-          notifications: current.notifications.map((item) => (
-            item.id === notification.id ? { ...item, readAt: new Date().toISOString() } : item
-          ))
-        }))
-      } catch (requestError) {
-        console.error('Notification could not be marked as read:', requestError)
-        setAccountNotificationsError(
-          requestError.response?.data?.message || 'This update could not be opened. Try again.'
-        )
-        return
-      }
-    }
-    if (notificationsRef.current) notificationsRef.current.open = false
-    navigate(notification.targetPath)
-  }
   const markAllAccountNotificationsRead = async () => {
     setMarkingAllRead(true)
     try {
@@ -537,6 +573,13 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
             </div>
           )}
       </nav>
+      <Toast
+        message={accountToast?.message}
+        title={accountToast?.title}
+        action={accountToast?.action}
+        type={accountToast?.type}
+        onDismiss={dismissAccountToast}
+      />
     </header>
   )
 }

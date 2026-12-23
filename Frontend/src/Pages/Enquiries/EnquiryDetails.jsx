@@ -5,6 +5,7 @@ import api from '../../Services/api'
 import Button from '../../Components/UI/Button'
 import ConfirmationDialog from '../../Components/UI/ConfirmationDialog'
 import FormField from '../../Components/UI/FormField'
+import Toast from '../../Components/UI/Toast'
 import { ErrorState } from '../../Components/UI/Feedback'
 import formatCurrency from '../../Utils/formatCurrency'
 import getAnimalPriceUnitLabel from '../../Utils/getAnimalPriceUnitLabel'
@@ -24,11 +25,12 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [toast, setToast] = useState(null)
   const [responseMessage, setResponseMessage] = useState('')
   const [followUpMessage, setFollowUpMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const dismissToast = useCallback(() => setToast(null), [])
 
   const loadEnquiry = useCallback(async () => {
     try {
@@ -71,9 +73,13 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
       })
       setEnquiry(response.data.data)
       setResponseMessage('')
-      setNotice(status === 'responded'
-        ? 'Your reply has been sent to the buyer.'
-        : `Enquiry marked ${enquiryStatusLabels[status].toLowerCase()}.`)
+      setToast({
+        title: status === 'responded' ? 'Reply sent' : 'Enquiry updated',
+        message: status === 'responded'
+          ? 'The buyer has been notified of your response.'
+          : `This enquiry is now ${enquiryStatusLabels[status].toLowerCase()}.`,
+        type: 'success',
+      })
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'The enquiry could not be updated.')
     } finally {
@@ -85,11 +91,14 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
     try {
       setSaving(true)
       setActionError('')
-      setNotice('')
       const response = await api.put(`/api/enquiries/${id}/cancel`)
       setEnquiry(response.data.data)
       setCancelOpen(false)
-      setNotice('Your enquiry has been cancelled.')
+      setToast({
+        title: 'Enquiry cancelled',
+        message: 'The seller has been notified.',
+        type: 'success',
+      })
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'The enquiry could not be cancelled.')
     } finally {
@@ -102,13 +111,16 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
     try {
       setSaving(true)
       setActionError('')
-      setNotice('')
       const response = await api.put(`/api/enquiries/${id}/follow-up`, {
         message: followUpMessage.trim(),
       })
       setEnquiry(response.data.data)
       setFollowUpMessage('')
-      setNotice('Your follow-up has been sent to the seller.')
+      setToast({
+        title: 'Follow-up sent',
+        message: 'Your message has been added to this conversation.',
+        type: 'success',
+      })
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'Your follow-up could not be sent.')
     } finally {
@@ -136,7 +148,6 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
   return (
     <div className="page-shell enquiry-detail-page">
       <Link to={backPath} className="enquiry-back-link"><ArrowLeft size={16} aria-hidden="true" /> Back to enquiries</Link>
-      {notice && <p className="auth-notice enquiry-notice" role="status">{notice}</p>}
       {actionError && <p className="form-error enquiry-notice" role="alert">{actionError}</p>}
 
       <header className="enquiry-detail-header">
@@ -312,6 +323,12 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
         isConfirming={saving}
         onCancel={() => !saving && setCancelOpen(false)}
         onConfirm={cancelEnquiry}
+      />
+      <Toast
+        message={toast?.message}
+        title={toast?.title}
+        type={toast?.type}
+        onDismiss={dismissToast}
       />
     </div>
   )
