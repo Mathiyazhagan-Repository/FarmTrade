@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import Animal from "../Models/Animal.js";
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from "../Controllers/notificationController.js";
 import Favorite from "../Models/Favorite.js";
 import Notification from "../Models/Notification.js";
@@ -84,7 +85,17 @@ test("notification history and unread count are scoped to the signed-in user", a
 
 test("seller notification reads backfill pending enquiries that were not notified earlier", async () => {
     let enquiryFilter;
+    let animalFilter;
+    let ownershipFilter;
     let notificationOperations;
+    replaceMethod(Animal, "find", (filter) => {
+        animalFilter = filter;
+        return { distinct: async () => [listingId] };
+    });
+    replaceMethod(PurchaseRequest, "updateMany", async (filter) => {
+        ownershipFilter = filter;
+        return { modifiedCount: 1 };
+    });
     replaceMethod(PurchaseRequest, "find", (filter) => {
         enquiryFilter = filter;
         return {
@@ -114,6 +125,8 @@ test("seller notification reads backfill pending enquiries that were not notifie
     const res = response();
     await getNotifications({ user: { id: userId, role: "seller" } }, res);
 
+    assert.deepEqual(animalFilter, { seller: userId });
+    assert.deepEqual(ownershipFilter, { animal: { $in: [listingId] }, seller: null });
     assert.deepEqual(enquiryFilter, {
         seller: userId,
         status: { $in: ["new", "in_review", "pending"] }

@@ -140,23 +140,43 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
         animalId: animal._id,
         message: enquiryMessage.trim(),
       })
+      const notificationWarning = response.data.notificationWarning
       setNotice('')
       setToast({
         title: 'Enquiry sent',
-        message: 'The seller has been notified. You can follow the conversation in My enquiries.',
+        message: notificationWarning
+          ? response.data.message
+          : 'The seller has been notified. You can follow the conversation in My enquiries.',
         action: (
           <Link className="toast-action" to={`/enquiries/${response.data.data.id}`}>
             View this enquiry
           </Link>
         ),
-        type: 'success',
+        type: notificationWarning ? 'info' : 'success',
       })
       setEnquiryMessage('')
       setEnquiryOpen(false)
       window.dispatchEvent(new Event('farmtrade:notifications-updated'))
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'Your purchase request could not be submitted.')
-      setExistingEnquiryId(requestError.response?.data?.existingEnquiryId || '')
+      const existingId = requestError.response?.data?.existingEnquiryId || ''
+      setExistingEnquiryId(existingId)
+      if (existingId) {
+        setToast({
+          title: 'You already have an enquiry',
+          message: 'Continue the conversation you started for this listing.',
+          action: (
+            <Link
+              className="toast-action"
+              to={`/enquiries/${existingId}`}
+              onClick={() => setEnquiryOpen(false)}
+            >
+              View existing enquiry
+            </Link>
+          ),
+          type: 'info',
+        })
+      }
     } finally {
       setSubmitting(false)
     }

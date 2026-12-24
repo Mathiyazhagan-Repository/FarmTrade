@@ -130,8 +130,23 @@ test("creating an enquiry requires a public available listing and records the bu
 
 test("duplicate submissions return a conflict and do not create another enquiry", async () => {
     let createCalled = false;
+    let ownershipFilter;
+    let ownershipUpdate;
+    let notificationOperations;
+    replaceMethod(Notification, "bulkWrite", async (operations) => {
+        notificationOperations = operations;
+        return {};
+    });
     replaceMethod(Animal, "findOne", () => selectQuery({ _id: animalId, seller: sellerId }));
-    replaceMethod(PurchaseRequest, "findOne", () => selectQuery({ _id: enquiryId }));
+    replaceMethod(PurchaseRequest, "findOne", () => selectQuery({
+        _id: enquiryId,
+        seller: null,
+        status: "pending"
+    }));
+    replaceMethod(PurchaseRequest, "updateOne", async (filter, update) => {
+        ownershipFilter = filter;
+        ownershipUpdate = update;
+    });
     replaceMethod(PurchaseRequest, "create", async () => { createCalled = true; });
 
     const res = response();
@@ -145,6 +160,10 @@ test("duplicate submissions return a conflict and do not create another enquiry"
     assert.match(res.body.message, /already have an open enquiry/i);
     assert.equal(res.body.existingEnquiryId, enquiryId);
     assert.equal(createCalled, false);
+    assert.deepEqual(ownershipFilter, { _id: enquiryId, seller: null });
+    assert.deepEqual(ownershipUpdate, { $set: { seller: sellerId } });
+    assert.equal(notificationOperations[0].updateOne.filter.user, sellerId);
+    assert.equal(notificationOperations[0].updateOne.update.$setOnInsert.type, "enquiry.received");
 });
 
 test("duplicate-key races return a conflict instead of creating parallel enquiries", async () => {
@@ -219,6 +238,16 @@ test("buyer enquiry lists are scoped to the signed-in buyer", async () => {
 
 test("seller enquiry lists are scoped to the signed-in seller", async () => {
     let sellerFilter;
+    let listingFilter;
+    let ownershipFilter;
+    replaceMethod(Animal, "find", (filter) => {
+        listingFilter = filter;
+        return { distinct: async () => [animalId] };
+    });
+    replaceMethod(PurchaseRequest, "updateMany", async (filter) => {
+        ownershipFilter = filter;
+        return { modifiedCount: 1 };
+    });
     replaceMethod(PurchaseRequest, "find", (filter) => {
         sellerFilter = filter;
         return populatedQuery([]);
@@ -227,6 +256,8 @@ test("seller enquiry lists are scoped to the signed-in seller", async () => {
     const res = response();
     await getSellerEnquiries({ user: { id: sellerId } }, res);
 
+    assert.deepEqual(listingFilter, { seller: sellerId });
+    assert.deepEqual(ownershipFilter, { animal: { $in: [animalId] }, seller: null });
     assert.deepEqual(sellerFilter, { seller: sellerId });
     assert.equal(res.statusCode, 200);
     assert.deepEqual(res.body.data, []);

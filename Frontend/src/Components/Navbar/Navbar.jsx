@@ -221,13 +221,11 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
         if (active) {
           const nextNotifications = response.data.data.notifications
           const previousIds = accountNotificationIdsRef.current
-          const newNotification = previousIds
-            ? nextNotifications.find((notification) => (
-              !previousIds.has(notification.id) &&
-              !notification.readAt &&
-              notification.type !== 'enquiry.sent'
-            ))
-            : null
+          const newNotification = nextNotifications.find((notification) => (
+            (!previousIds || !previousIds.has(notification.id)) &&
+            !notification.readAt &&
+            notification.type !== 'enquiry.sent'
+          ))
           accountNotificationIdsRef.current = new Set(nextNotifications.map((notification) => notification.id))
           setAccountNotifications(response.data.data)
           setAccountNotificationsError('')

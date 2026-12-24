@@ -5,6 +5,7 @@ import {
     NOTIFICATION_FAILURE_MESSAGE,
     publishNotifications
 } from "../Utils/notifications.js";
+import { backfillMissingSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
 
 const activeStatuses = ["new", "in_review", "pending", "responded", "accepted"];
@@ -164,8 +165,26 @@ export const createEnquiry = async (req, res) => {
             animal: animal._id,
             buyer: req.user.id,
             status: { $in: activeStatuses }
-        }).select("_id");
+        }).select("_id seller status");
         if (existing) {
+            const sellerId = existing.seller || animal.seller;
+            if (!existing.seller && sellerId) {
+                await PurchaseRequest.updateOne(
+                    { _id: existing._id, seller: null },
+                    { $set: { seller: sellerId } }
+                );
+                existing.seller = sellerId;
+            }
+            if (sellerId && ["new", "in_review", "pending"].includes(existing.status)) {
+                await publishNotifications([{
+                    user: sellerId,
+                    eventKey: `enquiry:${existing._id}:received`,
+                    type: "enquiry.received",
+                    title: "A buyer sent an enquiry",
+                    message: `A buyer is interested in ${animal.title}.`,
+                    targetPath: `/seller/enquiries/${existing._id}`
+                }], "Existing enquiry");
+            }
             return res.status(409).json({
                 success: false,
                 message: "You already have an open enquiry for this listing. Open it to continue the conversation.",
@@ -259,6 +278,7 @@ export const getMyEnquiries = async (req, res) => {
 
 export const getSellerEnquiries = async (req, res) => {
     try {
+        await backfillMissingSellerEnquiryOwners(req.user.id);
         const enquiries = await populateEnquiry(
             PurchaseRequest.find({ seller: req.user.id })
                 .sort({ updatedAt: -1, _id: -1 })
