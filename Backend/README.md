@@ -62,11 +62,13 @@ Enquiries are purchase requests attached to a public, available listing. Buyers 
 - `PUT /api/enquiries/:id/follow-up` lets the buyer continue a responded enquiry in the same conversation.
 - `GET /api/enquiries/seller` lists enquiries for the signed-in active seller.
 - `PUT /api/enquiries/:id/respond` lets the seller reply, accept, reject, or close an enquiry. A reply is required when moving to `responded`.
+- The buyer-facing purchase-request aliases are `POST /api/purchase-requests`, `GET /api/purchase-requests/my`, `GET /api/purchase-requests/:id`, `PUT /api/purchase-requests/:id/cancel`, and `PUT /api/purchase-requests/:id/follow-up`. They use the same authenticated request records and lifecycle as enquiries.
 
-The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; a buyer may follow up from `responded`, returning that enquiry to `pending`; `responded` may also move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and conversation messages.
+The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; a buyer may follow up from `responded`, returning that enquiry to `pending`; `responded` may also move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and conversation messages. Requests snapshot the listing's asking price and unit on creation; this is not an agreed transaction amount.
 
 An open buyer/listing pair is protected by a partial unique index, so duplicate pending, responded, or accepted enquiries cannot be created. Before provisioning the index on existing data, resolve any duplicate open requests. Admin review state is stored separately from seller/buyer lifecycle status.
 The older `POST /api/inquiries/animals/:animalId/purchase-requests` path remains available for existing clients.
+FarmTrade does not support online checkout, payment, delivery tracking, or a separately agreed transaction amount yet. Seller acceptance records an accepted request, not a completed sale or reservation. Buyers should confirm the final price and pickup arrangements directly with the seller.
 
 ## Buyer and seller notifications
 
@@ -106,6 +108,13 @@ Seller listings reuse the shared `Animal` model and require an authenticated act
 Listings support an optional subcategory, quantity, price unit, PIN code, feeding information, and additional animal details. Seller submissions require a six-digit Indian PIN code. Upload up to five JPEG, PNG, WebP, or GIF photos, 5 MB each. Price units are per animal, per pair, per kilogram, or for the full lot. Drafts retain these listing details and photos but are not published; the existing required listing fields still apply. Edited listings are resubmitted for review unless saved as a draft. Per-listing enquiry counts combine seller inquiries and purchase requests. Deletion is blocked when a listing has inquiry, purchase-request, or report history; sellers can archive it instead.
 
 Listing create and update requests may include an `imageOrder` JSON array to preserve the gallery order. Each entry is either `{ "type": "existing", "url": "/uploads/..." }` for a photo already on that listing or `{ "type": "upload", "index": 0 }` for a newly uploaded file, indexed in the order its `images` multipart field is sent. `primaryImageIndex` selects the cover photo in the final ordered gallery. On edits, removed files are deleted only after the listing saves and only when no other animal references them.
+
+## Seller enquiry management
+
+- `GET /api/seller/enquiries` lists only enquiries for listings owned by the authenticated seller. It supports `status`, `search`, `page`, and `limit` (maximum 50 per page). Status values are `all`, `pending`, `responded`, `accepted`, `rejected`, `closed`, and `cancelled`.
+- `GET /api/seller/enquiries/:id` opens an owned enquiry and includes authorized buyer name and contact details.
+- `POST /api/seller/enquiries/:id/respond` and `PATCH /api/seller/enquiries/:id/status` apply only permitted seller transitions. Responses use `{ "status": "responded", "message": "..." }`; decisions can use `accepted`, `rejected`, or `closed` where the current status permits.
+- Existing `/api/enquiries/*` routes remain available for buyer and seller follow-up, cancellation, and enquiry history workflows.
 
 ## Homepage marketplace data
 

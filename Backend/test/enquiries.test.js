@@ -85,7 +85,14 @@ test("creating an enquiry requires a public available listing and records the bu
     });
     replaceMethod(Animal, "findOne", (filter) => {
         listingFilter = filter;
-        return selectQuery({ _id: animalId, seller: sellerId, title: "Jamunapari goat" });
+        return selectQuery({
+            _id: animalId,
+            seller: sellerId,
+            title: "Jamunapari goat",
+            price: 18000,
+            priceUnit: "animal",
+            priceNegotiable: true
+        });
     });
     replaceMethod(PurchaseRequest, "findOne", (filter) => {
         duplicateFilter = filter;
@@ -99,7 +106,12 @@ test("creating an enquiry requires a public available listing and records the bu
     const res = response();
     await createEnquiry({
         params: {},
-        body: { animalId, message: "Could you share the animal's vaccination history?" },
+        body: {
+            animalId,
+            message: "Could you share the animal's vaccination history?",
+            price: 1,
+            status: "accepted"
+        },
         user: { id: buyerId }
     }, res);
 
@@ -111,6 +123,9 @@ test("creating an enquiry requires a public available listing and records the bu
         status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
     });
     assert.equal(created.status, "pending");
+    assert.equal(created.askingPrice, 18000);
+    assert.equal(created.askingPriceUnit, "animal");
+    assert.equal(created.askingPriceNegotiable, true);
     assert.equal(created.reviewStatus, "new");
     assert.equal(created.statusHistory[0].actor, buyerId);
     assert.equal(created.statusHistory[0].actorRole, "buyer");
@@ -124,7 +139,7 @@ test("creating an enquiry requires a public available listing and records the bu
     assert.equal(buyerNotification.updateOne.update.$setOnInsert.type, "enquiry.sent");
     assert.equal(
         buyerNotification.updateOne.update.$setOnInsert.targetPath,
-        `/enquiries/${enquiryId}`
+        `/purchase-requests/${enquiryId}`
     );
 });
 
@@ -265,6 +280,59 @@ test("seller enquiry lists are scoped to the signed-in seller", async () => {
     assert.deepEqual(sellerFilter, { seller: sellerId });
     assert.equal(res.statusCode, 200);
     assert.deepEqual(res.body.data, []);
+});
+
+test("seller enquiry filters search buyer and listing text and paginate results", async () => {
+    replaceMethod(Animal, "find", () => ({
+        distinct: async () => [animalId]
+    }));
+    replaceMethod(PurchaseRequest, "updateMany", async () => ({ modifiedCount: 0 }));
+    replaceMethod(PurchaseRequest, "find", () => populatedQuery([
+        {
+            _id: enquiryId,
+            animal: { _id: animalId, title: "Jamunapari goat" },
+            seller: sellerId,
+            buyer: { _id: buyerId, name: "Asha Buyer", email: "asha@example.com", phone: "9876543210" },
+            message: "Is this goat vaccinated?",
+            sellerResponse: "",
+            status: "pending",
+            statusHistory: [],
+            createdAt: new Date(),
+            updatedAt: new Date()
+        },
+        {
+            _id: "ffffffffff",
+            animal: { _id: "999999999999", title: "Dairy cow" },
+            seller: sellerId,
+            buyer: { _id: otherUserId, name: "Ravi Buyer", email: "ravi@example.com", phone: "" },
+            message: "Can I visit the farm?",
+            sellerResponse: "",
+            status: "closed",
+            statusHistory: [],
+            createdAt: new Date(),
+            updatedAt: new Date()
+        }
+    ]));
+
+    const pendingResponse = response();
+    await getSellerEnquiries({
+        query: { status: "pending", search: "asha", page: "1", limit: "10" },
+        user: { id: sellerId }
+    }, pendingResponse);
+
+    assert.equal(pendingResponse.statusCode, 200);
+    assert.equal(pendingResponse.body.meta.total, 1);
+    assert.equal(pendingResponse.body.data.length, 1);
+    assert.equal(pendingResponse.body.data[0].buyer.email, "asha@example.com");
+    assert.equal(pendingResponse.body.data[0].buyer.phone, "9876543210");
+
+    const closedResponse = response();
+    await getSellerEnquiries({
+        query: { status: "closed", search: "cow", page: "1", limit: "1" },
+        user: { id: sellerId }
+    }, closedResponse);
+    assert.equal(closedResponse.body.meta.total, 1);
+    assert.equal(closedResponse.body.data[0].status, "closed");
 });
 
 test("enquiry details are visible only to a buyer or the listing seller", async () => {

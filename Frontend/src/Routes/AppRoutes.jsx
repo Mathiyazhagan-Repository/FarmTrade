@@ -96,6 +96,16 @@ const AppRoutes = ({
             <EnquiryDetails mode="buyer" />
           </ProtectedRoute>
         } />
+        <Route path="/purchase-requests" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <Enquiries mode="buyer" purchaseRequests />
+          </ProtectedRoute>
+        } />
+        <Route path="/purchase-requests/:id" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <EnquiryDetails mode="buyer" purchaseRequests />
+          </ProtectedRoute>
+        } />
         <Route path="/seller/enquiries" element={
           <ProtectedRoute allowedRoles={['seller']}>
             <Enquiries mode="seller" />

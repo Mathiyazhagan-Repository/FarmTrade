@@ -1,0 +1,20 @@
+import express from "express";
+import {
+    cancelEnquiry,
+    createEnquiry,
+    getEnquiry,
+    getMyEnquiries,
+    replyToEnquiry
+} from "../Controllers/enquiryController.js";
+import { authorize, protect } from "../Middlware/authMiddleware.js";
+
+const router = express.Router();
+
+router.use(protect, authorize("user", "seller"));
+router.post("/", createEnquiry);
+router.get("/my", getMyEnquiries);
+router.get("/:id", getEnquiry);
+router.put("/:id/cancel", cancelEnquiry);
+router.put("/:id/follow-up", replyToEnquiry);
+
+export default router;

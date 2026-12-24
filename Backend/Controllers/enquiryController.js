@@ -23,6 +23,7 @@ const validationError = (res, message) =>
 
 const serializeEnquiry = (enquiry) => {
     const data = typeof enquiry.toObject === "function" ? enquiry.toObject() : enquiry;
+    const listing = data.animal && typeof data.animal === "object" ? data.animal : null;
     return {
         id: data._id.toString(),
         animalId: data.animal?.title
@@ -35,8 +36,16 @@ const serializeEnquiry = (enquiry) => {
             ? data.seller
             : null,
         buyer: data.buyer && typeof data.buyer.name === "string"
-            ? data.buyer
+            ? {
+                id: data.buyer._id?.toString() || null,
+                name: data.buyer.name,
+                email: data.buyer.email || "",
+                phone: data.buyer.phone || ""
+            }
             : null,
+        askingPrice: data.askingPrice ?? listing?.price ?? null,
+        askingPriceUnit: data.askingPriceUnit || listing?.priceUnit || null,
+        askingPriceNegotiable: data.askingPriceNegotiable ?? listing?.priceNegotiable ?? false,
         message: data.message,
         sellerResponse: data.sellerResponse || "",
         status: normalizedStatus(data.status),
@@ -52,9 +61,9 @@ const serializeEnquiry = (enquiry) => {
 };
 
 const populateEnquiry = (query) => query
-    .populate("animal", "title category price image images availability location")
+    .populate("animal", "title category price priceUnit priceNegotiable quantity image images availability location pickupLocation")
     .populate("seller", "name sellerApplication.businessName")
-    .populate("buyer", "name");
+    .populate("buyer", "name email phone");
 
 const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res }) => {
     const updated = await PurchaseRequest.findOneAndUpdate(
@@ -89,6 +98,7 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
     const recipient = actorRole === "seller" ? updated.buyer : updated.seller;
     const eventTimestamp = new Date(updated.updatedAt || Date.now()).getTime();
     const eventType = status === "cancelled" ? "enquiry.cancelled" : "enquiry.updated";
+    const buyerTargetPath = `/purchase-requests/${updated._id}`;
     const title = status === "cancelled"
         ? "A buyer cancelled an enquiry"
         : actorRole === "buyer" && status === "pending"
@@ -111,7 +121,7 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
                 ? "The buyer cancelled their enquiry."
                 : "The buyer sent a follow-up message.",
         targetPath: actorRole === "seller"
-            ? `/enquiries/${updated._id}`
+            ? buyerTargetPath
             : `/seller/enquiries/${updated._id}`
     }], "Enquiry update");
     return res.status(200).json({
@@ -141,7 +151,7 @@ export const createEnquiry = async (req, res) => {
         const animal = await Animal.findOne(withPublicVisibility({
             _id: animalId,
             availability: "available"
-        })).select("_id seller title");
+        })).select("_id seller title price priceUnit priceNegotiable");
         if (!animal) {
             return res.status(404).json({
                 success: false,
@@ -196,6 +206,9 @@ export const createEnquiry = async (req, res) => {
             animal: animal._id,
             seller: animal.seller || null,
             buyer: req.user.id,
+            askingPrice: animal.price,
+            askingPriceUnit: animal.priceUnit,
+            askingPriceNegotiable: animal.priceNegotiable,
             message,
             status: "pending",
             reviewStatus: "new",
@@ -218,9 +231,9 @@ export const createEnquiry = async (req, res) => {
                 user: req.user.id,
                 eventKey: `enquiry:${enquiry._id}:sent`,
                 type: "enquiry.sent",
-                title: "Your enquiry was sent",
-                message: `Your message about ${animal.title} is with the seller.`,
-                targetPath: `/enquiries/${enquiry._id}`
+                title: "Your purchase request was sent",
+                message: `Your request about ${animal.title} is with the seller.`,
+                targetPath: `/purchase-requests/${enquiry._id}`
             }
         ], "New enquiry");
         return res.status(201).json({
@@ -279,13 +292,50 @@ export const getMyEnquiries = async (req, res) => {
 export const getSellerEnquiries = async (req, res) => {
     try {
         await syncSellerEnquiryOwners(req.user.id);
+        const rawStatus = typeof req.query?.status === "string" ? req.query.status.trim().toLowerCase() : "all";
+        const statusFilter = rawStatus === "new" ? "pending" : rawStatus;
+        if (!["all", "pending", "responded", "accepted", "rejected", "closed", "cancelled"].includes(statusFilter)) {
+            return validationError(res, "Choose a valid enquiry status.");
+        }
+        const search = typeof req.query?.search === "string" ? req.query.search.trim().toLowerCase() : "";
+        const requestedPage = Number.parseInt(req.query?.page, 10);
+        const requestedLimit = Number.parseInt(req.query?.limit, 10);
+        const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+        const limit = Number.isInteger(requestedLimit)
+            ? Math.min(Math.max(requestedLimit, 1), 50)
+            : 20;
+
         const enquiries = await populateEnquiry(
             PurchaseRequest.find({ seller: req.user.id })
                 .sort({ updatedAt: -1, _id: -1 })
         );
+        const filtered = enquiries.filter((enquiry) => {
+            const status = normalizedStatus(enquiry.status);
+            if (statusFilter !== "all" && status !== statusFilter) return false;
+            if (!search) return true;
+            const buyer = typeof enquiry.buyer?.name === "string" ? enquiry.buyer.name : "";
+            const animalTitle = typeof enquiry.animal?.title === "string" ? enquiry.animal.title : "";
+            const haystack = [
+                buyer,
+                animalTitle,
+                enquiry.message,
+                enquiry.sellerResponse
+            ].filter(Boolean).join(" ").toLowerCase();
+            return haystack.includes(search);
+        });
+        const totalPages = Math.max(1, Math.ceil(filtered.length / limit));
+        const safePage = Math.min(page, totalPages);
+        const start = (safePage - 1) * limit;
+        const paged = filtered.slice(start, start + limit);
         return res.status(200).json({
             success: true,
-            data: enquiries.map(serializeEnquiry)
+            data: paged.map(serializeEnquiry),
+            meta: {
+                page: safePage,
+                limit,
+                total: filtered.length,
+                totalPages
+            }
         });
     } catch (error) {
         console.error("Seller enquiries could not be loaded:", error);

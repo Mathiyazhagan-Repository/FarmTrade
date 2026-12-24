@@ -190,7 +190,7 @@ test("buyer notification reads recover active enquiries whose confirmation was m
     );
     assert.equal(
         notificationOperations[0].updateOne.update.$setOnInsert.targetPath,
-        `/enquiries/${notificationId}`
+        `/purchase-requests/${notificationId}`
     );
     assert.equal(res.statusCode, 200);
 });

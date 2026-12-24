@@ -51,9 +51,9 @@ const reconcileBuyerEnquiries = async (buyerId) => {
         user: buyerId,
         eventKey: `enquiry:${enquiry._id}:sent`,
         type: "enquiry.sent",
-        title: "Your enquiry was sent",
-        message: `Your message about ${enquiry.animal?.title || "this listing"} is with the seller.`,
-        targetPath: `/enquiries/${enquiry._id}`
+        title: "Your purchase request was sent",
+        message: `Your request about ${enquiry.animal?.title || "this listing"} is with the seller.`,
+        targetPath: `/purchase-requests/${enquiry._id}`
     })), "Buyer enquiry");
 };
 

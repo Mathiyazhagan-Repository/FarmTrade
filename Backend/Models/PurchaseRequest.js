@@ -17,6 +17,17 @@ const purchaseRequestSchema = new mongoose.Schema(
             ref: "User",
             required: true
         },
+        askingPrice: {
+            type: Number,
+            min: 1
+        },
+        askingPriceUnit: {
+            type: String,
+            enum: ["animal", "pair", "kg", "lot"]
+        },
+        askingPriceNegotiable: {
+            type: Boolean
+        },
         message: {
             type: String,
             trim: true,

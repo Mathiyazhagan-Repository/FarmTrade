@@ -24,15 +24,16 @@ import Toast from '../UI/Toast'
 const buyerLinks = [
   { label: 'Dashboard', to: '/dashboard', Icon: LayoutDashboard },
   { label: 'Favorites', to: '/favorites', Icon: Heart },
+  { label: 'Purchase requests', to: '/purchase-requests', Icon: Package },
   { label: 'Change password', to: '/account/security', Icon: Settings },
   { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
   { label: 'Cart', Icon: ShoppingBag, soon: true },
-  { label: 'My orders', Icon: Package, soon: true },
   { label: 'Messages', Icon: MessageCircle, soon: true },
 ]
 
 const sellerLinks = [
   { label: 'Seller dashboard', to: '/dashboard', Icon: LayoutDashboard },
+  { label: 'Buyer enquiries', to: '/seller/enquiries', Icon: MessageCircle },
   { label: 'My listings', Icon: Store, soon: true },
   { label: 'Add livestock', Icon: Package, soon: true },
   { label: 'Orders', Icon: ShoppingBag, soon: true },

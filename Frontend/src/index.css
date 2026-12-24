@@ -9730,6 +9730,30 @@ h2,
   font-weight: 500;
 }
 
+.farmtrade-theme .purchase-request-price-unit {
+  margin: 3px 0 0;
+  color: #6a775f;
+  font-size: 12px;
+}
+
+.farmtrade-theme .purchase-request-negotiable {
+  margin: 8px 0 0;
+  color: #385741;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.farmtrade-theme .purchase-request-disclaimer {
+  margin: 15px 0 0;
+  padding: 12px 13px;
+  border: 1px solid #e8d18c;
+  border-radius: 11px;
+  background: #fff8e6;
+  color: #5e4a16;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 .farmtrade-theme .enquiry-listing-category {
   display: inline-flex;
   margin-top: 12px;
@@ -9774,6 +9798,181 @@ h2,
 
 .farmtrade-theme .enquiry-notice {
   margin: 0 0 14px;
+}
+
+.farmtrade-theme .enquiry-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: -12px 0 24px;
+  padding: 11px;
+  border: 1px solid rgb(36 83 61 / 12%);
+  border-radius: 14px;
+  background: #fffdf8;
+  box-shadow: 0 8px 22px rgb(22 48 34 / 5%);
+}
+
+.farmtrade-theme .enquiry-search {
+  display: flex;
+  min-width: 0;
+  height: 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid rgb(36 83 61 / 16%);
+  border-radius: 10px;
+  background: #f8faf6;
+  color: #657369;
+}
+
+.farmtrade-theme .enquiry-search:focus-within {
+  border-color: #557a53;
+  box-shadow: 0 0 0 3px rgb(85 122 83 / 12%);
+}
+
+.farmtrade-theme .enquiry-search input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #263a2d;
+  font-size: 13px;
+}
+
+.farmtrade-theme .enquiry-status-tabs {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.farmtrade-theme .enquiry-status-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.farmtrade-theme .enquiry-status-tabs button {
+  min-height: 38px;
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #657369;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.farmtrade-theme .enquiry-status-tabs button.is-active {
+  background: #17472f;
+  color: #fffaf0;
+}
+
+.farmtrade-theme .enquiry-filter-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #657369;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.farmtrade-theme .enquiry-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.farmtrade-theme .enquiry-pagination button {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid rgb(36 83 61 / 17%);
+  border-radius: 9px;
+  background: #fffdf8;
+  color: #17472f;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .enquiry-pagination button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.farmtrade-theme .enquiry-pagination span {
+  color: #657369;
+  font-size: 12px;
+}
+
+.farmtrade-theme .enquiry-buyer-contact {
+  padding: 17px 18px;
+  border: 1px solid rgb(36 83 61 / 12%);
+  border-radius: 14px;
+  background: #f8faf6;
+}
+
+.farmtrade-theme .enquiry-buyer-contact .section-kicker {
+  margin: 0 0 5px;
+}
+
+.farmtrade-theme .enquiry-buyer-contact h2 {
+  margin: 0 0 8px;
+  color: #17472f;
+  font-size: 18px;
+}
+
+.farmtrade-theme .enquiry-buyer-contact-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.farmtrade-theme .enquiry-buyer-contact-links a {
+  color: #17472f;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 850px) {
+  .farmtrade-theme .enquiry-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .farmtrade-theme .enquiry-status-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (max-width: 560px) {
+  .farmtrade-theme .enquiry-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .farmtrade-theme .enquiry-status-tabs {
+    grid-column: 1;
+  }
+
+  .farmtrade-theme .enquiry-filter-count {
+    justify-self: start;
+  }
+
+  .farmtrade-theme .enquiry-pagination {
+    gap: 8px;
+  }
+
+  .farmtrade-theme .enquiry-pagination button {
+    min-width: 82px;
+  }
 }
 
 @keyframes enquiry-header-arrive {

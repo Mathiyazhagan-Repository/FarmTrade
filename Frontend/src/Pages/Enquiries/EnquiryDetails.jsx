@@ -2,6 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Check, Clock3, MapPin, MessageCircle, Send } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import api from '../../Services/api'
+import {
+  cancelPurchaseRequest,
+  followUpPurchaseRequest,
+  getPurchaseRequest,
+} from '../../Services/purchaseRequests'
 import Button from '../../Components/UI/Button'
 import ConfirmationDialog from '../../Components/UI/ConfirmationDialog'
 import FormField from '../../Components/UI/FormField'
@@ -17,9 +22,13 @@ const sellerTransitions = {
   accepted: ['closed'],
 }
 
-const EnquiryDetails = ({ mode = 'buyer' }) => {
+const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const { id } = useParams()
   const isSeller = mode === 'seller'
+  const isPurchaseRequest = purchaseRequests && !isSeller
+  const apiBase = isSeller
+    ? '/api/seller/enquiries'
+    : isPurchaseRequest ? '/api/purchase-requests' : '/api/enquiries'
   const [enquiry, setEnquiry] = useState(null)
   const [viewer, setViewer] = useState('')
   const [loading, setLoading] = useState(true)
@@ -36,16 +45,22 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
     try {
       setLoading(true)
       setError('')
-      const response = await api.get(`/api/enquiries/${id}`)
+      const response = isPurchaseRequest
+        ? await getPurchaseRequest(id)
+        : await api.get(`${apiBase}/${id}`)
       setEnquiry(response.data.data)
       setViewer(response.data.viewer)
     } catch (requestError) {
       console.error('Enquiry details could not be loaded:', requestError)
-      setError(requestError.response?.data?.message || 'Enquiry details could not be loaded.')
+      setError(
+        requestError.response?.data?.message ||
+        requestError.message ||
+        'Enquiry details could not be loaded.'
+      )
     } finally {
       setLoading(false)
     }
-  }, [id])
+  }, [apiBase, id, isPurchaseRequest])
 
   useEffect(() => {
     loadEnquiry()
@@ -66,7 +81,7 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
     try {
       setSaving(true)
       setActionError('')
-      const response = await api.put(`/api/enquiries/${id}/respond`, {
+      const response = await api.post(`/api/seller/enquiries/${id}/respond`, {
         status,
         message: responseMessage.trim(),
       })
@@ -91,11 +106,13 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
     try {
       setSaving(true)
       setActionError('')
-      const response = await api.put(`/api/enquiries/${id}/cancel`)
+      const response = isPurchaseRequest
+        ? await cancelPurchaseRequest(id)
+        : await api.put(`${apiBase}/${id}/cancel`)
       setEnquiry(response.data.data)
       setCancelOpen(false)
       setToast({
-        title: 'Enquiry cancelled',
+        title: isPurchaseRequest ? 'Purchase request cancelled' : 'Enquiry cancelled',
         message: 'The seller has been notified.',
         type: 'success',
         placement: 'center',
@@ -112,9 +129,10 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
     try {
       setSaving(true)
       setActionError('')
-      const response = await api.put(`/api/enquiries/${id}/follow-up`, {
-        message: followUpMessage.trim(),
-      })
+      const data = { message: followUpMessage.trim() }
+      const response = isPurchaseRequest
+        ? await followUpPurchaseRequest(id, data)
+        : await api.put(`${apiBase}/${id}/follow-up`, data)
       setEnquiry(response.data.data)
       setFollowUpMessage('')
       setToast({
@@ -145,7 +163,12 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
   const canCancel = viewer === 'buyer' && enquiry.status === 'pending'
   const canFollowUp = viewer === 'buyer' && enquiry.status === 'responded'
   const canSellerUpdate = viewer === 'seller' && availableTransitions.length > 0
-  const backPath = isSeller ? '/seller/enquiries' : '/enquiries'
+  const backPath = isSeller ? '/seller/enquiries' : isPurchaseRequest ? '/purchase-requests' : '/enquiries'
+  const askingPrice = isPurchaseRequest ? enquiry.askingPrice ?? animal?.price : animal?.price
+  const askingPriceUnit = isPurchaseRequest ? enquiry.askingPriceUnit || animal?.priceUnit : animal?.priceUnit
+  const askingPriceNegotiable = isPurchaseRequest
+    ? enquiry.askingPriceNegotiable ?? animal?.priceNegotiable
+    : animal?.priceNegotiable
 
   return (
     <div className="page-shell enquiry-detail-page">
@@ -154,7 +177,9 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
 
       <header className="enquiry-detail-header">
         <div>
-          <p className="section-kicker">{viewer === 'seller' ? 'Buyer enquiry' : 'Your enquiry'}</p>
+          <p className="section-kicker">{viewer === 'seller'
+            ? 'Buyer enquiry'
+            : isPurchaseRequest ? 'Purchase request' : 'Your enquiry'}</p>
           <h1>{animal?.title || 'Listing unavailable'}</h1>
           <p>Sent {formatEnquiryDate(enquiry.createdAt, true)}</p>
         </div>
@@ -181,6 +206,17 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
               <p className="section-kicker">From the seller</p>
               <h2>Seller response</h2>
               <p>{enquiry.sellerResponse}</p>
+            </section>
+          )}
+
+          {isSeller && viewer === 'seller' && enquiry.buyer && (
+            <section className="enquiry-buyer-contact" aria-labelledby="enquiry-buyer-contact-heading">
+              <p className="section-kicker">Buyer contact</p>
+              <h2 id="enquiry-buyer-contact-heading">{enquiry.buyer.name || 'Buyer'}</h2>
+              <div className="enquiry-buyer-contact-links">
+                {enquiry.buyer.email && <a href={`mailto:${enquiry.buyer.email}`}>{enquiry.buyer.email}</a>}
+                {enquiry.buyer.phone && <a href={`tel:${enquiry.buyer.phone}`}>{enquiry.buyer.phone}</a>}
+              </div>
             </section>
           )}
 
@@ -215,8 +251,8 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
           <section className="enquiry-timeline" aria-labelledby="enquiry-timeline-heading">
             <div className="enquiry-timeline-heading">
               <div>
-                <p className="section-kicker">The conversation</p>
-                <h2 id="enquiry-timeline-heading">Conversation history</h2>
+                <p className="section-kicker">{isPurchaseRequest ? 'Request timeline' : 'The conversation'}</p>
+                <h2 id="enquiry-timeline-heading">{isPurchaseRequest ? 'Request history' : 'Conversation history'}</h2>
               </div>
               <span><Clock3 size={15} aria-hidden="true" /> Updated {formatEnquiryDate(enquiry.updatedAt || enquiry.createdAt, true)}</span>
             </div>
@@ -296,13 +332,31 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
             ? <img src={imageUrl} alt={animal?.title || 'Livestock listing'} />
             : <div className="enquiry-listing-placeholder" role="img" aria-label="Listing photo unavailable" />}
           <div className="enquiry-listing-summary-content">
-            <p className="section-kicker">Listing</p>
+            <p className="section-kicker">{isPurchaseRequest ? 'Listing details' : 'Listing'}</p>
             <h2>{animal?.title || 'This listing is no longer available'}</h2>
             {animal && (
               <>
-                <p className="enquiry-listing-price">{formatCurrency(animal.price)} <span>{getAnimalPriceUnitLabel(animal.priceUnit)}</span></p>
+                <p className="enquiry-listing-price">
+                  {formatCurrency(askingPrice)}
+                  <span>{isPurchaseRequest ? 'Asking price at request time' : getAnimalPriceUnitLabel(animal.priceUnit)}</span>
+                </p>
+                {isPurchaseRequest && <p className="purchase-request-price-unit">{getAnimalPriceUnitLabel(askingPriceUnit)}</p>}
+                {isPurchaseRequest && askingPriceNegotiable && (
+                  <p className="purchase-request-negotiable">Price can be discussed with the seller.</p>
+                )}
                 {animal.category && <span className="enquiry-listing-category">{animal.category}</span>}
                 {animal.location && <p className="enquiry-listing-location"><MapPin size={15} aria-hidden="true" /> {animal.location}</p>}
+                {isPurchaseRequest && animal.pickupLocation && (
+                  <p className="enquiry-listing-location purchase-request-pickup">
+                    <MapPin size={15} aria-hidden="true" />
+                    Pickup: {animal.pickupLocation}
+                  </p>
+                )}
+                {isPurchaseRequest && (
+                  <p className="purchase-request-disclaimer">
+                    This request is not a confirmed sale. Agree the final amount and pickup directly with the seller.
+                  </p>
+                )}
                 <Link to={`/details/${animal._id}`} className="enquiry-listing-link">View listing</Link>
               </>
             )}
@@ -313,15 +367,17 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
       {canCancel && (
         <div className="enquiry-cancel-row">
           <p>You can cancel while the seller hasn’t responded.</p>
-          <Button type="button" variant="ghost" onClick={() => setCancelOpen(true)} disabled={saving}>Cancel enquiry</Button>
+          <Button type="button" variant="ghost" onClick={() => setCancelOpen(true)} disabled={saving}>
+            {isPurchaseRequest ? 'Cancel request' : 'Cancel enquiry'}
+          </Button>
         </div>
       )}
       <ConfirmationDialog
         open={cancelOpen}
-        title="Cancel this enquiry?"
+        title={isPurchaseRequest ? 'Cancel this purchase request?' : 'Cancel this enquiry?'}
         description="The seller will no longer be able to respond to this enquiry."
-        confirmLabel="Cancel enquiry"
-        confirmingLabel="Cancelling…"
+        confirmLabel={isPurchaseRequest ? 'Cancel request' : 'Cancel enquiry'}
+        confirmingLabel={isPurchaseRequest ? 'Cancelling request…' : 'Cancelling…'}
         isConfirming={saving}
         onCancel={() => !saving && setCancelOpen(false)}
         onConfirm={cancelEnquiry}

@@ -26,6 +26,11 @@ import {
     updateSellerAnimal,
     updateSellerAnimalStatus
 } from "../Controllers/animalController.js";
+import {
+    getSellerEnquiries,
+    getEnquiry,
+    updateSellerEnquiry
+} from "../Controllers/enquiryController.js";
 
 const router = express.Router();
 
@@ -48,5 +53,9 @@ router.patch("/listings/:id/status", protect, authorize("seller"), updateSellerA
 router.get("/listings/:id", protect, authorize("seller"), getSellerAnimal);
 router.put("/listings/:id", protect, authorize("seller"), uploadListingImages, updateSellerAnimal);
 router.delete("/listings/:id", protect, authorize("seller"), deleteSellerAnimal);
+router.get("/enquiries", protect, authorize("seller"), getSellerEnquiries);
+router.get("/enquiries/:id", protect, authorize("seller"), getEnquiry);
+router.post("/enquiries/:id/respond", protect, authorize("seller"), updateSellerEnquiry);
+router.patch("/enquiries/:id/status", protect, authorize("seller"), updateSellerEnquiry);
 
 export default router;

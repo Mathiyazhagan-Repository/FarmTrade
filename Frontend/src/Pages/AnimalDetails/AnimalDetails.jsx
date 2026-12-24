@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Heart, MapPin, Share2, Tag } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import api from '../../Services/api'
+import { createPurchaseRequest } from '../../Services/purchaseRequests'
 import { getSession } from '../../Services/authSession'
 import ContactInquiryForm from '../../Components/Marketplace/ContactInquiryForm'
 import ListingCard from '../../Components/ListingCard/ListingCard'
@@ -136,20 +137,20 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       setSubmitting(true)
       setActionError('')
       setExistingEnquiryId('')
-      const response = await api.post('/api/enquiries', {
+      const response = await createPurchaseRequest({
         animalId: animal._id,
         message: enquiryMessage.trim(),
       })
       const notificationWarning = response.data.notificationWarning
       setNotice('')
       setToast({
-        title: 'Enquiry sent',
+        title: 'Purchase request sent',
         message: notificationWarning
           ? response.data.message
-          : 'The seller has been notified. You can follow the conversation in My enquiries.',
+          : 'The seller has been notified. Track the response in My purchase requests.',
         action: (
-          <Link className="toast-action" to={`/enquiries/${response.data.data.id}`}>
-            View this enquiry
+          <Link className="toast-action" to={`/purchase-requests/${response.data.data.id}`}>
+            View request
           </Link>
         ),
         type: notificationWarning ? 'info' : 'success',
@@ -164,15 +165,15 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       setExistingEnquiryId(existingId)
       if (existingId) {
         setToast({
-          title: 'You already have an enquiry',
-          message: 'Continue the conversation you started for this listing.',
+          title: 'You already have a purchase request',
+          message: 'Continue the conversation already open for this listing.',
           action: (
             <Link
               className="toast-action"
-              to={`/enquiries/${existingId}`}
+              to={`/purchase-requests/${existingId}`}
               onClick={() => setEnquiryOpen(false)}
             >
-              View existing enquiry
+              View existing request
             </Link>
           ),
           type: 'info',
@@ -316,10 +317,10 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           )}
           <div className="details-actions">
             {canRequest && isAvailable && seller && (
-              <Button type="button" onClick={() => { setActionError(''); setEnquiryOpen(true) }}>Enquire about this listing</Button>
+              <Button type="button" onClick={() => { setActionError(''); setEnquiryOpen(true) }}>Request to purchase</Button>
             )}
             {!session && isAvailable && seller && (
-              <Link to="/login" className="button button-primary">Sign in to enquire</Link>
+              <Link to="/login" className="button button-primary">Sign in to request</Link>
             )}
             {seller && isAvailable && <Button type="button" variant="secondary" onClick={() => { setActionError(''); setContactOpen(true) }}>Contact FarmTrade</Button>}
             <Button type="button" variant="secondary" onClick={shareListing}><Share2 size={17} aria-hidden="true" />Share listing</Button>
@@ -346,7 +347,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           <ContactInquiryForm type="seller" sellerId={seller._id} animalId={animal._id} />
         </Modal>
       )}
-      <Modal open={enquiryOpen} title="Enquire about this listing" description="Your message goes to the seller. It does not place an order or take payment." onClose={() => setEnquiryOpen(false)}>
+      <Modal open={enquiryOpen} title="Request to purchase" description="This sends your interest to the seller. It is not a confirmed sale and does not take payment." onClose={() => setEnquiryOpen(false)}>
         <form className="enquiry-modal-form" onSubmit={submitEnquiry}>
           <FormField id="enquiry-message" label="Your message to the seller" hint="10–1,000 characters. Do not include payment details.">
             <textarea id="enquiry-message" className="form-control" rows="4" minLength={10} maxLength={1000} value={enquiryMessage} onChange={(event) => setEnquiryMessage(event.target.value)} required />
@@ -362,15 +363,15 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           <div className="enquiry-modal-actions">
             {existingEnquiryId ? (
               <Link
-                to={`/enquiries/${existingEnquiryId}`}
+                to={`/purchase-requests/${existingEnquiryId}`}
                 className="button button-secondary"
                 onClick={() => setEnquiryOpen(false)}
               >
-                View existing enquiry
+                View existing request
               </Link>
             ) : (
               <Button type="submit" disabled={submitting}>
-                {submitting ? 'Sending enquiry…' : 'Send enquiry'}
+                {submitting ? 'Sending request…' : 'Send purchase request'}
               </Button>
             )}
           </div>
