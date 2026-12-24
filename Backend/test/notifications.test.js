@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import Animal from "../Models/Animal.js";
-import { getNotifications, markAllNotificationsRead, markNotificationRead } from "../Controllers/notificationController.js";
+import {
+    deleteNotification,
+    getNotifications,
+    getUnreadNotificationCount,
+    markAllNotificationsRead,
+    markNotificationRead
+} from "../Controllers/notificationController.js";
 import Favorite from "../Models/Favorite.js";
 import Notification from "../Models/Notification.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
@@ -60,7 +66,7 @@ test("notification history and unread count are scoped to the signed-in user", a
                     type: "enquiry.received",
                     title: "A buyer sent an enquiry",
                     message: "A buyer is interested in this listing.",
-                    targetPath: "/seller/enquiries/example",
+                    targetPath: "/seller/purchase-requests/example",
                     readAt: null,
                     createdAt: new Date("2025-01-01T00:00:00.000Z")
                 }];
@@ -129,11 +135,11 @@ test("seller notification reads backfill pending enquiries that were not notifie
     assert.deepEqual(ownershipFilter, {
         animal: { $in: [listingId] },
         seller: { $ne: userId },
-        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"] }
     });
     assert.deepEqual(enquiryFilter, {
         seller: userId,
-        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"] }
     });
     assert.equal(notificationOperations.length, 1);
     assert.equal(
@@ -181,7 +187,7 @@ test("buyer notification reads recover active enquiries whose confirmation was m
 
     assert.deepEqual(enquiryFilter, {
         buyer: userId,
-        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"] }
     });
     assert.equal(notificationOperations.length, 1);
     assert.equal(
@@ -258,6 +264,56 @@ test("mark all read updates only the signed-in user's unread notifications", asy
     assert.equal(res.body.data.updatedCount, 2);
 });
 
+test("unread-count endpoint counts only the signed-in user's notifications", async () => {
+    let filter;
+    replaceMethod(Notification, "countDocuments", async (query) => {
+        filter = query;
+        return 3;
+    });
+
+    const res = response();
+    await getUnreadNotificationCount({ user: { id: userId } }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(filter, { user: userId, readAt: null });
+    assert.equal(res.body.data.unreadCount, 3);
+});
+
+test("a user can delete only their own notification", async () => {
+    let filter;
+    replaceMethod(Notification, "deleteOne", async (query) => {
+        filter = query;
+        return { deletedCount: 1 };
+    });
+
+    const res = response();
+    await deleteNotification({
+        params: { id: notificationId },
+        user: { id: userId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(filter, { _id: notificationId, user: userId });
+    assert.equal(res.body.data.id, notificationId);
+});
+
+test("a user cannot delete another account's notification", async () => {
+    let filter;
+    replaceMethod(Notification, "deleteOne", async (query) => {
+        filter = query;
+        return { deletedCount: 0 };
+    });
+
+    const res = response();
+    await deleteNotification({
+        params: { id: notificationId },
+        user: { id: userId }
+    }, res);
+
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(filter, { _id: notificationId, user: userId });
+});
+
 test("unavailable saved listings notify only users who favorited that listing", async () => {
     let favoriteFilter;
     let operations;
@@ -304,4 +360,8 @@ test("notification records have a per-user event uniqueness constraint", () => {
         options.unique === true
     ));
     assert.ok(uniqueIndex);
+});
+
+test("notification records accept new marketplace message events", () => {
+    assert.ok(Notification.schema.path("type").enumValues.includes("message.received"));
 });

@@ -59,12 +59,12 @@ Enquiries are purchase requests attached to a public, available listing. Buyers 
 - `GET /api/enquiries/my` lists enquiries submitted by the signed-in buyer.
 - `GET /api/enquiries/:id` returns an enquiry only to its buyer or listing seller.
 - `PUT /api/enquiries/:id/cancel` lets the buyer cancel a pending enquiry.
-- `PUT /api/enquiries/:id/follow-up` lets the buyer continue a responded enquiry in the same conversation.
+- `PUT /api/enquiries/:id/follow-up` lets the buyer continue a responded or accepted enquiry in the same conversation.
 - `GET /api/enquiries/seller` lists enquiries for the signed-in active seller.
 - `PUT /api/enquiries/:id/respond` lets the seller reply, accept, reject, or close an enquiry. A reply is required when moving to `responded`.
 - The buyer-facing purchase-request aliases are `POST /api/purchase-requests`, `GET /api/purchase-requests/my`, `GET /api/purchase-requests/:id`, `PUT /api/purchase-requests/:id/cancel`, and `PUT /api/purchase-requests/:id/follow-up`. They use the same authenticated request records and lifecycle as enquiries.
 
-The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; a buyer may follow up from `responded`, returning that enquiry to `pending`; `responded` may also move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and conversation messages. Requests snapshot the listing's asking price and unit on creation; this is not an agreed transaction amount.
+The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; a buyer may follow up from `responded` or `accepted`, returning that enquiry to `pending`; `responded` may also move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and conversation messages. Requests snapshot the listing's asking price and unit on creation; this is not an agreed transaction amount.
 
 An open buyer/listing pair is protected by a partial unique index, so duplicate pending, responded, or accepted enquiries cannot be created. Before provisioning the index on existing data, resolve any duplicate open requests. Admin review state is stored separately from seller/buyer lifecycle status.
 The older `POST /api/inquiries/animals/:animalId/purchase-requests` path remains available for existing clients.
@@ -75,10 +75,12 @@ FarmTrade does not support online checkout, payment, delivery tracking, or a sep
 Notifications are authenticated and scoped to the signed-in buyer or seller. Each item has a recipient-specific read state and an internal destination.
 
 - `GET /api/notifications` returns the latest 30 notifications and the unread count.
-- `PATCH /api/notifications/:id/read` marks one of the recipient's notifications as read.
-- `PATCH /api/notifications/read-all` marks all of the recipient's unread notifications as read.
+- `GET /api/notifications/unread-count` returns the signed-in recipient's unread count.
+- `PUT /api/notifications/:id/read` marks one of the recipient's notifications as read. The legacy `PATCH` method remains supported.
+- `PUT /api/notifications/read-all` marks all of the recipient's unread notifications as read. The legacy `PATCH` method remains supported.
+- `DELETE /api/notifications/:id` deletes one of the recipient's notifications.
 
-Notifications are created for enquiry submission confirmations, new enquiries, buyer cancellations, seller replies and decisions, listing review results, and saved listings becoming unavailable. The buyer and seller notification feeds reconcile up to 30 newest active enquiries so an existing enquiry still appears if its original notification was missed. A failed notification write does not undo the underlying enquiry or listing change; the response includes a warning and the failure is logged. Provision the `Notification` indexes during deployment if automatic Mongoose index creation is disabled.
+Notifications are created for enquiry submission confirmations, new enquiries, buyer cancellations, seller replies and decisions, marketplace messages, listing review results, and saved listings becoming unavailable. The buyer and seller notification feeds reconcile up to 30 newest active enquiries so an existing enquiry still appears if its original notification was missed. A failed notification write does not undo the underlying enquiry or listing change; the response includes a warning and the failure is logged. Provision the `Notification` indexes during deployment if automatic Mongoose index creation is disabled.
 
 ## Seller profile management
 
@@ -115,6 +117,25 @@ Listing create and update requests may include an `imageOrder` JSON array to pre
 - `GET /api/seller/enquiries/:id` opens an owned enquiry and includes authorized buyer name and contact details.
 - `POST /api/seller/enquiries/:id/respond` and `PATCH /api/seller/enquiries/:id/status` apply only permitted seller transitions. Responses use `{ "status": "responded", "message": "..." }`; decisions can use `accepted`, `rejected`, or `closed` where the current status permits.
 - Existing `/api/enquiries/*` routes remain available for buyer and seller follow-up, cancellation, and enquiry history workflows.
+
+## Seller purchase-request management
+
+Purchase requests use the same buyer/listing records as enquiries, with optional requested quantity and buyer offer details. Seller routes require an authenticated seller and scope every record to that seller.
+
+- `GET /api/seller/purchase-requests` lists the signed-in seller's requests. It supports `status`, `search`, `page`, and `limit` (maximum 50 per page).
+- `GET /api/seller/purchase-requests/:id` returns a request and authorized buyer contact details only when it belongs to the signed-in seller.
+- `POST /api/seller/purchase-requests/:id/respond` and `PATCH /api/seller/purchase-requests/:id/status` accept permitted status changes and optional `sellerTerms`.
+- Sellers can respond, accept, reject, set `awaiting_payment` after providing terms, close, or cancel only when the current status allows it. Updates use a conditional status write to reject stale concurrent changes.
+- Sellers cannot set `confirmed` or `completed`, change buyer identity, or verify payment. No payment gateway is connected; `awaiting_payment` is informational and does not mean FarmTrade received payment.
+
+New buyer requests may include optional `requestedQuantity` and `offeredAmount`. Requested quantity must be a positive whole number and cannot exceed the listing's available quantity. The request snapshots the asking price; a buyer offer and seller terms are discussion details, not a payment or completed sale.
+
+## Buyer and seller messaging
+
+- `GET /api/messages/conversations` lists conversations for the authenticated buyer or seller. Conversations are created from linked enquiries and are scoped to the listing buyer and seller.
+- `GET /api/messages/conversations/:id` returns message history and marks incoming messages as read for the signed-in participant.
+- `POST /api/messages/conversations/:id/messages` sends a 1–2,000 character message. Only the buyer or seller participating in that conversation can send or read it.
+- Messaging is REST-based and refreshes conversations periodically; it does not claim live WebSocket delivery.
 
 ## Homepage marketplace data
 

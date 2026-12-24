@@ -1,19 +1,23 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Clock3, MessageCircle, Search, SlidersHorizontal, Sprout } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import api from '../../Services/api'
 import { getMyPurchaseRequests } from '../../Services/purchaseRequests'
 import { EmptyState, ErrorState } from '../../Components/UI/Feedback'
 import { enquiryStatusLabels, formatEnquiryDate } from '../../Utils/enquiries'
+import formatCurrency from '../../Utils/formatCurrency'
+import getAnimalPriceUnitLabel from '../../Utils/getAnimalPriceUnitLabel'
 
 const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
   const isSeller = mode === 'seller'
+  const isSellerPurchaseRequests = isSeller && purchaseRequests
   const isPurchaseRequestList = purchaseRequests && !isSeller
   const [enquiries, setEnquiries] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
+  const [sortOrder, setSortOrder] = useState('newest')
   const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 })
 
   const loadEnquiries = useCallback(async () => {
@@ -21,7 +25,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
       setLoading(true)
       setError('')
       const endpoint = isSeller
-        ? '/api/seller/enquiries'
+        ? isSellerPurchaseRequests ? '/api/seller/purchase-requests' : '/api/seller/enquiries'
         : isPurchaseRequestList ? '/api/purchase-requests/my' : '/api/enquiries/my'
       const requestConfig = {
         params: isSeller ? { status, search, page: meta.page, limit: meta.limit } : undefined,
@@ -40,7 +44,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
     } finally {
       setLoading(false)
     }
-  }, [isPurchaseRequestList, isSeller, status, search, meta.page, meta.limit])
+  }, [isPurchaseRequestList, isSeller, isSellerPurchaseRequests, status, search, meta.page, meta.limit])
 
   useEffect(() => {
     loadEnquiries()
@@ -49,38 +53,110 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
   const pendingCount = enquiries.filter((enquiry) => (
     enquiry.status === 'pending' || (!isSeller && enquiry.status === 'responded')
   )).length
-  const detailBase = isSeller ? '/seller/enquiries' : isPurchaseRequestList ? '/purchase-requests' : '/enquiries'
-  const requestCountLabel = isPurchaseRequestList
+  const activePurchaseRequestCount = enquiries.filter((enquiry) => (
+    ['pending', 'responded', 'accepted', 'awaiting_payment'].includes(enquiry.status)
+  )).length
+  const detailBase = isSeller
+    ? isSellerPurchaseRequests ? '/seller/purchase-requests' : '/seller/enquiries'
+    : isPurchaseRequestList ? '/purchase-requests' : '/enquiries'
+  const requestCountLabel = isPurchaseRequestList || isSellerPurchaseRequests
     ? enquiries.length === 1 ? 'purchase request' : 'purchase requests'
     : enquiries.length === 1 ? 'enquiry' : 'enquiries'
+  const requestCountSingular = isPurchaseRequestList || isSellerPurchaseRequests ? 'purchase request' : 'enquiry'
+  const summaryCount = isSeller ? meta.total : enquiries.length
+  const summaryDetail = isSeller
+    ? status === 'all' ? 'in your inbox' : 'matching this filter'
+    : isPurchaseRequestList ? `${activePurchaseRequestCount} active` : `${pendingCount} awaiting an update`
   const listingImageUrl = (image) => (
     image?.startsWith('http') ? image : `${import.meta.env.VITE_API_URL || ''}${image || ''}`
   )
+  const visibleEnquiries = useMemo(() => {
+    if (!isPurchaseRequestList) return enquiries
+    const query = search.trim().toLocaleLowerCase()
+    return enquiries
+      .filter((enquiry) => status === 'all' || enquiry.status === status)
+      .filter((enquiry) => {
+        if (!query) return true
+        const searchableText = [
+          enquiry.id,
+          enquiry.animal?.title,
+          enquiry.message,
+          enquiry.sellerResponse,
+          enquiry.sellerTerms,
+          enquiry.offeredAmount,
+        ].filter(Boolean).join(' ').toLocaleLowerCase()
+        return searchableText.includes(query)
+      })
+      .sort((first, second) => {
+        const firstDate = new Date(first.createdAt || first.updatedAt || 0).getTime()
+        const secondDate = new Date(second.createdAt || second.updatedAt || 0).getTime()
+        return sortOrder === 'newest' ? secondDate - firstDate : firstDate - secondDate
+      })
+  }, [enquiries, isPurchaseRequestList, search, sortOrder, status])
 
   return (
     <div className={`page-shell enquiry-page${isSeller ? ' enquiry-page-seller' : ''}`}>
       <header className="enquiry-page-header">
         <div>
           <p className="section-kicker">{isSeller ? 'Seller workspace' : 'Your marketplace activity'}</p>
-          <h1>{isSeller ? 'Buyer enquiries' : isPurchaseRequestList ? 'My purchase requests' : 'My enquiries'}</h1>
+          <h1>{isSellerPurchaseRequests ? 'Purchase requests' : isSeller ? 'Buyer enquiries' : isPurchaseRequestList ? 'My purchase requests' : 'My enquiries'}</h1>
           <p>
-            {isSeller
+            {isSellerPurchaseRequests
+              ? 'Review buyer quantities and offers, then set clear terms for the next step.'
+              : isSeller
               ? 'Keep buyer questions and decisions together, listing by listing.'
               : isPurchaseRequestList
                 ? 'Track seller replies and request decisions. A request is not a confirmed sale or payment.'
                 : 'Follow each conversation from your first message to the seller’s decision.'}
           </p>
         </div>
-        <div className="enquiry-page-summary" aria-label={`${enquiries.length} ${requestCountLabel}, ${pendingCount} awaiting an update`}>
+        <div className="enquiry-page-summary" aria-label={`${summaryCount} ${requestCountLabel} ${summaryDetail}`}>
           <span className="enquiry-summary-icon"><MessageCircle size={20} aria-hidden="true" /></span>
-          <strong>{enquiries.length}</strong>
+          <strong>{summaryCount}</strong>
         <span>{requestCountLabel}</span>
-          <small>{pendingCount} awaiting an update</small>
+          <small>{summaryDetail}</small>
         </div>
       </header>
 
+      {isPurchaseRequestList && enquiries.length > 0 && (
+        <section className="purchase-history-toolbar" aria-label="Search and filter purchase requests">
+          <label className="purchase-history-search">
+            <Search size={17} aria-hidden="true" />
+            <span className="sr-only">Search requests</span>
+            <input
+              type="search"
+              name="purchase-request-search"
+              autoComplete="off"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search listing, message or reference"
+            />
+          </label>
+          <label className="purchase-history-select">
+            <span>Status</span>
+            <select value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="all">All requests</option>
+              {Object.entries(enquiryStatusLabels).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="purchase-history-select">
+            <span>Date</span>
+            <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </label>
+          <p className="purchase-history-result-count" aria-live="polite">
+            <SlidersHorizontal size={15} aria-hidden="true" />
+            {visibleEnquiries.length} of {enquiries.length} {enquiries.length === 1 ? 'request' : 'requests'}
+          </p>
+        </section>
+      )}
+
       {isSeller && (
-        <div className="enquiry-toolbar" aria-label="Filter buyer enquiries">
+        <div className="enquiry-toolbar" aria-label={`Filter ${isSellerPurchaseRequests ? 'purchase requests' : 'buyer enquiries'}`}>
           <label className="enquiry-search">
             <Search size={17} aria-hidden="true" />
             <span className="sr-only">Search enquiries</span>
@@ -91,7 +167,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                 setMeta((current) => ({ ...current, page: 1 }))
                 setSearch(event.target.value)
               }}
-              placeholder="Search buyer or listing"
+              placeholder="Search buyer or listing…"
             />
           </label>
           <div className="enquiry-status-tabs" role="tablist" aria-label="Enquiry status">
@@ -101,6 +177,11 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
               ['responded', 'Responded'],
               ['accepted', 'Accepted'],
               ['rejected', 'Rejected'],
+              ...(isSellerPurchaseRequests ? [
+                ['awaiting_payment', 'Awaiting payment'],
+                ['confirmed', 'Confirmed'],
+                ['completed', 'Completed'],
+              ] : []),
               ['closed', 'Closed'],
               ['cancelled', 'Cancelled'],
             ].map(([value, label]) => (
@@ -121,15 +202,15 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
           </div>
           <span className="enquiry-filter-count">
             <SlidersHorizontal size={14} aria-hidden="true" />
-            {meta.total} {meta.total === 1 ? 'enquiry' : 'enquiries'}
+            {meta.total} {meta.total === 1 ? requestCountSingular : isSellerPurchaseRequests ? 'purchase requests' : 'enquiries'}
           </span>
         </div>
       )}
 
       <div className="enquiry-section-heading">
         <div>
-          <h2>{isSeller ? 'Recent buyer activity' : isPurchaseRequestList ? 'Request activity' : 'Your messages'}</h2>
-          <p>{isSeller ? 'Respond to buyers when you’re ready.' : 'Your latest update appears first.'}</p>
+          <h2>{isSellerPurchaseRequests ? 'Buyer requests' : isSeller ? 'Recent buyer activity' : isPurchaseRequestList ? 'Request activity' : 'Your messages'}</h2>
+          <p>{isSeller ? 'Review each request and choose the next permitted step.' : 'Your latest update appears first.'}</p>
         </div>
         {!isSeller && (
           <Link to="/browse" className="enquiry-browse-link">
@@ -144,8 +225,10 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
         <ErrorState description={error} onRetry={loadEnquiries} />
       ) : enquiries.length === 0 ? (
         <EmptyState
-          title={isSeller ? 'No buyer enquiries yet' : isPurchaseRequestList ? 'No purchase requests yet' : 'No enquiries yet'}
-          description={isSeller
+          title={isSellerPurchaseRequests ? 'No purchase requests yet' : isSeller ? 'No buyer enquiries yet' : isPurchaseRequestList ? 'No purchase requests yet' : 'No enquiries yet'}
+          description={isSellerPurchaseRequests
+            ? 'When a buyer requests one of your listings, the request and any offer will appear here.'
+            : isSeller
             ? 'When a buyer contacts you about a listing, their message will appear here.'
             : isPurchaseRequestList
               ? 'Send a request from an available listing to start a conversation with its seller.'
@@ -154,10 +237,27 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
             ? undefined
             : <Link to="/browse" className="button button-primary"><Sprout size={17} aria-hidden="true" /> Find livestock</Link>}
         />
+      ) : visibleEnquiries.length === 0 ? (
+        <EmptyState
+          title="No matching requests"
+          description="Try another search or status, or clear the filters to see all your requests."
+          action={(
+            <button
+              type="button"
+              className="purchase-history-clear"
+              onClick={() => {
+                setSearch('')
+                setStatus('all')
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        />
       ) : (
         <>
         <div className="enquiry-list">
-          {enquiries.map((enquiry) => (
+          {visibleEnquiries.map((enquiry) => (
             <article className="enquiry-list-card" key={enquiry.id}>
               <div className="enquiry-list-card-top">
                 <div className="enquiry-list-identity">
@@ -166,6 +266,8 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                       className="enquiry-list-image"
                       src={listingImageUrl(enquiry.animal.image)}
                       alt=""
+                      width="68"
+                      height="62"
                       loading="lazy"
                     />
                   ) : (
@@ -185,10 +287,35 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                 </span>
               </div>
               <div className="enquiry-list-meta">
-                <span><Clock3 size={15} aria-hidden="true" /> Sent {formatEnquiryDate(enquiry.createdAt)}</span>
+                <span><Clock3 size={15} aria-hidden="true" /> Requested {formatEnquiryDate(enquiry.createdAt)}</span>
                 <span>Updated {formatEnquiryDate(enquiry.updatedAt || enquiry.createdAt)}</span>
+                {isPurchaseRequestList && enquiry.askingPrice != null && (
+                  <span className="purchase-history-asking-price">
+                    Asking price {formatCurrency(enquiry.askingPrice)} {getAnimalPriceUnitLabel(enquiry.askingPriceUnit).toLowerCase()}
+                  </span>
+                )}
               </div>
+              {isPurchaseRequestList && (
+                <p className="purchase-history-reference">
+                  Request ref. <span>{(enquiry.id || '').slice(-8).toUpperCase()}</span>
+                </p>
+              )}
+              {isPurchaseRequestList && ['awaiting_payment', 'confirmed', 'completed'].includes(enquiry.status) && (
+                <p className="purchase-history-payment-note">
+                  {enquiry.status === 'awaiting_payment'
+                    ? 'Payment is arranged directly with the seller. FarmTrade has not processed it.'
+                    : enquiry.status === 'confirmed'
+                      ? 'This request is marked confirmed. FarmTrade has not processed a payment.'
+                      : 'This request is marked completed. FarmTrade does not record payment here.'}
+                </p>
+              )}
               {enquiry.message && <p className="enquiry-list-message">{enquiry.message}</p>}
+              {isSellerPurchaseRequests && (
+                <div className="purchase-request-list-facts">
+                  {enquiry.requestedQuantity && <span>{enquiry.requestedQuantity} requested</span>}
+                  {enquiry.offeredAmount && <span>Offer {formatCurrency(enquiry.offeredAmount)}</span>}
+                </div>
+              )}
               {enquiry.sellerResponse && (
                 <p className="enquiry-list-response">
                   <strong>Seller reply</strong>
@@ -196,10 +323,22 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                 </p>
               )}
               <div className="enquiry-list-footer">
-                <span>{enquiry.status === 'pending' ? 'Waiting for the seller' : 'Open the timeline for details'}</span>
+                <span>{isPurchaseRequestList
+                  ? ({
+                    pending: 'Waiting for the seller',
+                    responded: 'Seller replied',
+                    accepted: 'Seller accepted this request',
+                    awaiting_payment: 'Payment is handled outside FarmTrade',
+                    confirmed: 'Request marked confirmed',
+                    completed: 'Request marked completed',
+                    rejected: 'Seller declined this request',
+                    cancelled: 'Request cancelled',
+                    closed: 'Request closed',
+                  }[enquiry.status] || 'Open request details')
+                  : enquiry.status === 'pending' ? 'Waiting for the seller' : 'Open the timeline for details'}</span>
                 <Link to={`${detailBase}/${enquiry.id}`} aria-label={`View ${isPurchaseRequestList ? 'purchase request' : 'enquiry'} for ${enquiry.animal?.title || 'unavailable listing'}`}>
-                  {isSeller && ['pending', 'responded', 'accepted'].includes(enquiry.status)
-                    ? 'Review enquiry'
+                  {isSeller && ['pending', 'responded', 'accepted', 'awaiting_payment'].includes(enquiry.status)
+                    ? isSellerPurchaseRequests ? 'Review request' : 'Review enquiry'
                     : isPurchaseRequestList ? 'View request' : 'View details'}
                   <ArrowRight size={16} aria-hidden="true" />
                 </Link>

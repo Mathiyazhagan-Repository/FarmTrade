@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Check, Clock3, MapPin, MessageCircle, Send } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clock3,
+  CreditCard,
+  LockKeyhole,
+  MapPin,
+  MessageCircle,
+  Send,
+  ShieldCheck,
+} from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import api from '../../Services/api'
 import {
@@ -10,6 +21,7 @@ import {
 import Button from '../../Components/UI/Button'
 import ConfirmationDialog from '../../Components/UI/ConfirmationDialog'
 import FormField from '../../Components/UI/FormField'
+import Modal from '../../Components/UI/Modal'
 import Toast from '../../Components/UI/Toast'
 import { ErrorState } from '../../Components/UI/Feedback'
 import formatCurrency from '../../Utils/formatCurrency'
@@ -22,12 +34,19 @@ const sellerTransitions = {
   accepted: ['closed'],
 }
 
+const sellerPurchaseRequestTransitions = {
+  pending: ['responded', 'accepted', 'rejected'],
+  responded: ['accepted', 'rejected', 'closed'],
+  accepted: ['awaiting_payment', 'closed', 'cancelled'],
+  awaiting_payment: ['closed', 'cancelled'],
+}
+
 const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const { id } = useParams()
   const isSeller = mode === 'seller'
-  const isPurchaseRequest = purchaseRequests && !isSeller
+  const isPurchaseRequest = purchaseRequests
   const apiBase = isSeller
-    ? '/api/seller/enquiries'
+    ? isPurchaseRequest ? '/api/seller/purchase-requests' : '/api/seller/enquiries'
     : isPurchaseRequest ? '/api/purchase-requests' : '/api/enquiries'
   const [enquiry, setEnquiry] = useState(null)
   const [viewer, setViewer] = useState('')
@@ -39,13 +58,27 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const [followUpMessage, setFollowUpMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [paymentPreviewOpen, setPaymentPreviewOpen] = useState(false)
+  const [paymentPreviewStep, setPaymentPreviewStep] = useState('offer')
+  const [offerConfirmed, setOfferConfirmed] = useState(false)
   const dismissToast = useCallback(() => setToast(null), [])
+
+  const openPaymentPreview = () => {
+    setPaymentPreviewStep('offer')
+    setOfferConfirmed(false)
+    setPaymentPreviewOpen(true)
+  }
+
+  const continuePaymentPreview = (event) => {
+    event.preventDefault()
+    setPaymentPreviewStep('unavailable')
+  }
 
   const loadEnquiry = useCallback(async () => {
     try {
       setLoading(true)
       setError('')
-      const response = isPurchaseRequest
+      const response = isPurchaseRequest && !isSeller
         ? await getPurchaseRequest(id)
         : await api.get(`${apiBase}/${id}`)
       setEnquiry(response.data.data)
@@ -60,7 +93,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
     } finally {
       setLoading(false)
     }
-  }, [apiBase, id, isPurchaseRequest])
+  }, [apiBase, id, isPurchaseRequest, isSeller])
 
   useEffect(() => {
     loadEnquiry()
@@ -71,7 +104,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const imageUrl = animalImage
     ? animalImage.startsWith('http') ? animalImage : `${import.meta.env.VITE_API_URL || ''}${animalImage}`
     : ''
-  const availableTransitions = sellerTransitions[enquiry?.status] || []
+  const availableTransitions = (isPurchaseRequest ? sellerPurchaseRequestTransitions : sellerTransitions)[enquiry?.status] || []
   const history = enquiry?.statusHistory?.length
     ? enquiry.statusHistory
     : enquiry ? [{ status: enquiry.status, actorRole: 'buyer', message: '', createdAt: enquiry.createdAt }] : []
@@ -81,14 +114,15 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
     try {
       setSaving(true)
       setActionError('')
-      const response = await api.post(`/api/seller/enquiries/${id}/respond`, {
+      const response = await api.post(`${apiBase}/${id}/respond`, {
         status,
         message: responseMessage.trim(),
+        ...(isPurchaseRequest ? { sellerTerms: responseMessage.trim() } : {}),
       })
       setEnquiry(response.data.data)
       setResponseMessage('')
       setToast({
-        title: status === 'responded' ? 'Reply sent' : 'Enquiry updated',
+        title: status === 'responded' ? 'Response sent' : isPurchaseRequest ? 'Purchase request updated' : 'Enquiry updated',
         message: status === 'responded'
           ? 'The buyer has been notified of your response.'
           : `This enquiry is now ${enquiryStatusLabels[status].toLowerCase()}.`,
@@ -153,7 +187,10 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
     return (
       <div className="page-shell enquiry-detail-page">
         <ErrorState title="Enquiry unavailable" description={error || 'This enquiry could not be found.'} onRetry={loadEnquiry} />
-        <Link to={isSeller ? '/seller/enquiries' : '/enquiries'} className="enquiry-back-link">
+        <Link
+          to={isSeller ? (isPurchaseRequest ? '/seller/purchase-requests' : '/seller/enquiries') : isPurchaseRequest ? '/purchase-requests' : '/enquiries'}
+          className="enquiry-back-link"
+        >
           <ArrowLeft size={16} aria-hidden="true" /> Back to enquiries
         </Link>
       </div>
@@ -161,14 +198,28 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   }
 
   const canCancel = viewer === 'buyer' && enquiry.status === 'pending'
-  const canFollowUp = viewer === 'buyer' && enquiry.status === 'responded'
+  const canFollowUp = viewer === 'buyer' && ['responded', 'accepted'].includes(enquiry.status)
   const canSellerUpdate = viewer === 'seller' && availableTransitions.length > 0
-  const backPath = isSeller ? '/seller/enquiries' : isPurchaseRequest ? '/purchase-requests' : '/enquiries'
+  const backPath = isSeller ? (isPurchaseRequest ? '/seller/purchase-requests' : '/seller/enquiries') : isPurchaseRequest ? '/purchase-requests' : '/enquiries'
   const askingPrice = isPurchaseRequest ? enquiry.askingPrice ?? animal?.price : animal?.price
   const askingPriceUnit = isPurchaseRequest ? enquiry.askingPriceUnit || animal?.priceUnit : animal?.priceUnit
   const askingPriceNegotiable = isPurchaseRequest
     ? enquiry.askingPriceNegotiable ?? animal?.priceNegotiable
     : animal?.priceNegotiable
+  const buyerStatusGuidance = {
+    awaiting_payment: {
+      title: 'Payment is arranged directly with the seller',
+      message: 'FarmTrade has not processed a payment. Confirm the final amount and pickup details with the seller before paying.',
+    },
+    confirmed: {
+      title: 'This request is marked confirmed',
+      message: 'FarmTrade has not processed or verified a payment. Keep the seller’s confirmation and pickup details for your records.',
+    },
+    completed: {
+      title: 'This request is marked completed',
+      message: 'FarmTrade does not record payment or delivery for this request.',
+    },
+  }[enquiry.status]
 
   return (
     <div className="page-shell enquiry-detail-page">
@@ -178,10 +229,15 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
       <header className="enquiry-detail-header">
         <div>
           <p className="section-kicker">{viewer === 'seller'
-            ? 'Buyer enquiry'
+            ? isPurchaseRequest ? 'Purchase request from buyer' : 'Buyer enquiry'
             : isPurchaseRequest ? 'Purchase request' : 'Your enquiry'}</p>
           <h1>{animal?.title || 'Listing unavailable'}</h1>
-          <p>Sent {formatEnquiryDate(enquiry.createdAt, true)}</p>
+          <p>{isPurchaseRequest ? 'Requested' : 'Sent'} {formatEnquiryDate(enquiry.createdAt, true)}</p>
+          {isPurchaseRequest && (
+            <p className="enquiry-detail-reference">
+              Request reference <span>{String(enquiry.id || id).slice(-8).toUpperCase()}</span>
+            </p>
+          )}
         </div>
         <span className={`enquiry-status enquiry-status-${enquiry.status}`}>
           {enquiryStatusLabels[enquiry.status] || 'Updated'}
@@ -209,6 +265,59 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
             </section>
           )}
 
+          {isPurchaseRequest && viewer === 'buyer' && buyerStatusGuidance && (
+            <section className="purchase-history-status-note" role="note">
+              <span className="purchase-history-status-note-icon" aria-hidden="true">
+                <ShieldCheck size={18} />
+              </span>
+              <div>
+                <h2>{buyerStatusGuidance.title}</h2>
+                <p>{buyerStatusGuidance.message}</p>
+              </div>
+            </section>
+          )}
+
+              {isPurchaseRequest && (enquiry.requestedQuantity || enquiry.offeredAmount || enquiry.sellerTerms) && (
+                <section className="purchase-request-terms" aria-labelledby="purchase-request-terms-heading">
+                  <p className="section-kicker">{viewer === 'seller' ? 'Buyer request' : 'Request details'}</p>
+                  <h2 id="purchase-request-terms-heading">Quantity & offer</h2>
+                  <dl>
+                    {enquiry.requestedQuantity && (
+                      <div><dt>Quantity requested</dt><dd>{enquiry.requestedQuantity}</dd></div>
+                    )}
+                    {enquiry.offeredAmount && (
+                      <div><dt>Buyer’s offer</dt><dd>{formatCurrency(enquiry.offeredAmount)}</dd></div>
+                    )}
+                    {enquiry.sellerTerms && (
+                      <div className="purchase-request-seller-terms">
+                        <dt>Seller’s terms</dt>
+                        <dd>{enquiry.sellerTerms}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+              )}
+
+          {isPurchaseRequest && viewer === 'buyer' && enquiry.status === 'accepted' && (
+            <section className="purchase-next-step" aria-labelledby="purchase-next-step-heading">
+              <span className="purchase-next-step-icon" aria-hidden="true">
+                <CreditCard size={21} />
+              </span>
+              <div className="purchase-next-step-copy">
+                <p className="section-kicker">Seller accepted</p>
+                <h2 id="purchase-next-step-heading">Review the next step</h2>
+                <p>Confirm the final amount and pickup details with the seller before arranging payment.</p>
+              </div>
+              <Button type="button" onClick={openPaymentPreview}>
+                Preview payment steps <ArrowRight size={16} aria-hidden="true" />
+              </Button>
+              <p className="purchase-next-step-note">
+                <ShieldCheck size={15} aria-hidden="true" />
+                Prototype only. No payment will be taken.
+              </p>
+            </section>
+          )}
+
           {isSeller && viewer === 'seller' && enquiry.buyer && (
             <section className="enquiry-buyer-contact" aria-labelledby="enquiry-buyer-contact-heading">
               <p className="section-kicker">Buyer contact</p>
@@ -222,12 +331,14 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
 
           {canFollowUp && (
             <form className="enquiry-seller-actions" onSubmit={sendFollowUp}>
-              <p className="section-kicker">Continue the conversation</p>
-              <h2>Send a follow-up</h2>
+              <p className="section-kicker">{enquiry.status === 'accepted' ? 'Your next step' : 'Continue the conversation'}</p>
+              <h2>{enquiry.status === 'accepted' ? 'Reply to the seller' : 'Send a follow-up'}</h2>
               <FormField
                 id="enquiry-buyer-follow-up"
                 label="Your message to the seller"
-                hint="10–1,000 characters. Your follow-up will stay in this enquiry."
+                hint={enquiry.status === 'accepted'
+                  ? 'Confirm the terms or ask a question. Your message reopens the conversation for the seller.'
+                  : '10–1,000 characters. Your follow-up will stay in this enquiry.'}
               >
                 <textarea
                   id="enquiry-buyer-follow-up"
@@ -285,18 +396,26 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
               <h2 id="enquiry-seller-actions-heading">Reply or update the buyer</h2>
               <FormField
                 id="enquiry-seller-response"
-                label="Message to the buyer"
-                hint={enquiry.status === 'pending'
-                  ? 'Required to mark this enquiry Responded. Up to 1,000 characters.'
-                  : 'Optional note to include with your decision.'}
+                label={isPurchaseRequest ? 'Response or terms for the buyer' : 'Message to the buyer'}
+                hint={isPurchaseRequest
+                  ? availableTransitions.includes('responded')
+                    ? 'Write at least 10 characters. Add availability or proposed terms for the buyer.'
+                    : availableTransitions.includes('awaiting_payment')
+                      ? 'Add the agreed terms before marking the request as awaiting payment. This does not confirm payment.'
+                      : 'Optional. Add terms to the buyer update.'
+                  : enquiry.status === 'pending'
+                    ? 'Required to mark this enquiry Responded. Up to 1,000 characters.'
+                    : 'Optional note to include with your decision.'}
               >
                 <textarea
                   id="enquiry-seller-response"
                   className="form-control"
                   rows="4"
                   minLength={enquiry.status === 'pending' ? 10 : undefined}
-                  maxLength={1000}
-                  required={enquiry.status === 'pending'}
+                  maxLength={isPurchaseRequest ? 2000 : 1000}
+                  required={isPurchaseRequest
+                    ? availableTransitions.includes('responded') || availableTransitions.includes('awaiting_payment')
+                    : enquiry.status === 'pending'}
                   value={responseMessage}
                   onChange={(event) => setResponseMessage(event.target.value)}
                 />
@@ -304,22 +423,32 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
               <div className="enquiry-action-buttons">
                 {availableTransitions.includes('responded') && (
                   <Button type="button" onClick={() => updateSellerStatus('responded')} disabled={saving || responseMessage.trim().length < 10}>
-                    <Send size={16} aria-hidden="true" /> {saving ? 'Sending…' : 'Send response'}
+                    <Send size={16} aria-hidden="true" /> {saving ? 'Sending…' : isPurchaseRequest ? 'Send terms' : 'Send response'}
                   </Button>
                 )}
                 {availableTransitions.includes('accepted') && (
                   <Button type="button" variant="secondary" onClick={() => updateSellerStatus('accepted')} disabled={saving}>
-                    Accept enquiry
+                    {isPurchaseRequest ? 'Accept request' : 'Accept enquiry'}
                   </Button>
                 )}
                 {availableTransitions.includes('rejected') && (
                   <Button type="button" variant="ghost" onClick={() => updateSellerStatus('rejected')} disabled={saving}>
-                    Decline enquiry
+                    {isPurchaseRequest ? 'Reject request' : 'Decline enquiry'}
                   </Button>
                 )}
                 {availableTransitions.includes('closed') && (
                   <Button type="button" variant="secondary" onClick={() => updateSellerStatus('closed')} disabled={saving}>
-                    Close enquiry
+                    {isPurchaseRequest ? 'Close request' : 'Close enquiry'}
+                  </Button>
+                )}
+                {availableTransitions.includes('awaiting_payment') && (
+                  <Button type="button" onClick={() => updateSellerStatus('awaiting_payment')} disabled={saving || responseMessage.trim().length < 10}>
+                    {saving ? 'Updating…' : 'Set awaiting payment'}
+                  </Button>
+                )}
+                {availableTransitions.includes('cancelled') && (
+                  <Button type="button" variant="ghost" onClick={() => updateSellerStatus('cancelled')} disabled={saving}>
+                    Cancel request
                   </Button>
                 )}
               </div>
@@ -354,7 +483,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
                 )}
                 {isPurchaseRequest && (
                   <p className="purchase-request-disclaimer">
-                    This request is not a confirmed sale. Agree the final amount and pickup directly with the seller.
+                    This request is not a confirmed sale. FarmTrade has not processed a payment. Confirm the final amount and pickup directly with the seller.
                   </p>
                 )}
                 <Link to={`/details/${animal._id}`} className="enquiry-listing-link">View listing</Link>
@@ -382,6 +511,75 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
         onCancel={() => !saving && setCancelOpen(false)}
         onConfirm={cancelEnquiry}
       />
+      <Modal
+        open={paymentPreviewOpen}
+        title="Payment flow preview"
+        description="Review the steps after the seller accepts your request."
+        centered
+        onClose={() => setPaymentPreviewOpen(false)}
+      >
+        <div className="payment-preview">
+          <div className="payment-preview-banner">
+            <LockKeyhole size={16} aria-hidden="true" />
+            <span>Prototype only</span>
+            <strong>No payment will be taken</strong>
+          </div>
+          {paymentPreviewStep === 'offer' ? (
+            <form className="payment-preview-step" onSubmit={continuePaymentPreview}>
+              <div className="payment-preview-offer">
+                <span>Seller’s accepted reply</span>
+                <blockquote>{enquiry.sellerResponse || 'The seller accepted your request.'}</blockquote>
+              </div>
+              <p className="payment-preview-instruction">
+                Check the final price and pickup plan with the seller. This preview will not save your agreement or start a payment.
+              </p>
+              <label className="payment-preview-confirm">
+                <input
+                  type="checkbox"
+                  checked={offerConfirmed}
+                  onChange={(event) => setOfferConfirmed(event.target.checked)}
+                />
+                <span>I agree with the seller’s latest reply and want to preview the next step.</span>
+              </label>
+              <div className="payment-preview-actions">
+                <Button type="button" variant="secondary" onClick={() => setPaymentPreviewOpen(false)}>
+                  Back to request
+                </Button>
+                <Button type="submit" disabled={!offerConfirmed}>
+                  View payment preview <ArrowRight size={16} aria-hidden="true" />
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="payment-preview-step payment-preview-unavailable" role="status" aria-live="polite">
+              <ol className="payment-preview-progress" aria-label="Payment preview steps">
+                <li className="is-complete">
+                  <span><Check size={14} aria-hidden="true" /></span>
+                  <small>Seller accepted</small>
+                </li>
+                <li className="is-complete">
+                  <span><Check size={14} aria-hidden="true" /></span>
+                  <small>Offer reviewed</small>
+                </li>
+                <li className="is-locked">
+                  <span><LockKeyhole size={13} aria-hidden="true" /></span>
+                  <small>Payment</small>
+                </li>
+              </ol>
+              <span className="payment-preview-unavailable-icon" aria-hidden="true">
+                <CreditCard size={23} />
+              </span>
+              <h3>Payments aren’t active yet</h3>
+              <p>
+                No payment was started and nothing was charged. Your request remains Accepted; this preview doesn’t record your agreement.
+              </p>
+              <Button type="button" onClick={() => setPaymentPreviewOpen(false)}>
+                Return to request
+              </Button>
+            </div>
+          )}
+        </div>
+      </Modal>
       <Toast
         message={toast?.message}
         title={toast?.title}

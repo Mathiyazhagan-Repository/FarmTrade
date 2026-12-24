@@ -28,6 +28,21 @@ const purchaseRequestSchema = new mongoose.Schema(
         askingPriceNegotiable: {
             type: Boolean
         },
+        requestedQuantity: {
+            type: Number,
+            min: 1,
+            max: 100000
+        },
+        offeredAmount: {
+            type: Number,
+            min: 1
+        },
+        sellerTerms: {
+            type: String,
+            trim: true,
+            maxlength: 2000,
+            default: ""
+        },
         message: {
             type: String,
             trim: true,
@@ -37,12 +52,12 @@ const purchaseRequestSchema = new mongoose.Schema(
         sellerResponse: {
             type: String,
             trim: true,
-            maxlength: 1000,
+            maxlength: 2000,
             default: ""
         },
         status: {
             type: String,
-            enum: ["new", "in_review", "pending", "responded", "accepted", "rejected", "cancelled", "closed"],
+            enum: ["new", "in_review", "pending", "responded", "accepted", "rejected", "awaiting_payment", "confirmed", "cancelled", "closed", "completed"],
             default: "pending"
         },
         reviewStatus: {
@@ -52,7 +67,7 @@ const purchaseRequestSchema = new mongoose.Schema(
         statusHistory: [{
             status: {
                 type: String,
-                enum: ["pending", "responded", "accepted", "rejected", "cancelled", "closed"],
+                enum: ["pending", "responded", "accepted", "rejected", "awaiting_payment", "confirmed", "cancelled", "closed", "completed"],
                 required: true
             },
             actor: {
@@ -68,7 +83,7 @@ const purchaseRequestSchema = new mongoose.Schema(
             message: {
                 type: String,
                 trim: true,
-                maxlength: 1000,
+                maxlength: 2000,
                 default: ""
             },
             createdAt: {
@@ -86,7 +101,7 @@ purchaseRequestSchema.index(
         unique: true,
         name: "unique_open_enquiry_per_buyer_listing",
         partialFilterExpression: {
-            status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+            status: { $in: ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"] }
         }
     }
 );

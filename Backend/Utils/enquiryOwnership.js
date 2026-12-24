@@ -1,7 +1,7 @@
 import Animal from "../Models/Animal.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
 
-const activeEnquiryStatuses = ["new", "in_review", "pending", "responded", "accepted"];
+const activeEnquiryStatuses = ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"];
 
 export const syncSellerEnquiryOwners = async (sellerId) => {
     const animalIds = await Animal.find({ seller: sellerId }).distinct("_id");

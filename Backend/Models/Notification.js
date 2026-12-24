@@ -21,7 +21,8 @@ const notificationSchema = new mongoose.Schema(
                 "enquiry.cancelled",
                 "enquiry.updated",
                 "listing.review",
-                "favorite.unavailable"
+                "favorite.unavailable",
+                "message.received"
             ],
             required: true
         },

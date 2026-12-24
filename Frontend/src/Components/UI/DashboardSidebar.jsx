@@ -16,6 +16,7 @@ import { Link, NavLink } from 'react-router-dom'
 const buyerItems = [
   { label: 'Dashboard', to: '/dashboard', Icon: LayoutDashboard },
   { label: 'My enquiries', to: '/enquiries', Icon: MessageCircle },
+  { label: 'Messages', to: '/messages', Icon: MessageCircle },
   { label: 'Favorites', to: '/favorites', Icon: Heart },
   { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
   { label: 'Profile', to: '/profile', Icon: UserRound },
@@ -27,6 +28,8 @@ const sellerItems = [
   { label: 'Seller dashboard', to: '/dashboard', Icon: LayoutDashboard },
   { label: 'My listings', to: '/seller/listings', Icon: Store, end: true },
   { label: 'Buyer enquiries', to: '/seller/enquiries', Icon: MessageCircle },
+  { label: 'Purchase requests', to: '/seller/purchase-requests', Icon: ClipboardCheck },
+  { label: 'Messages', to: '/seller/messages', Icon: MessageCircle },
   { label: 'My enquiries', to: '/enquiries', Icon: MessageCircle },
   { label: 'Add livestock', to: '/seller/listings/new', Icon: Package },
   { label: 'Profile', to: '/seller/profile', Icon: UserRound },

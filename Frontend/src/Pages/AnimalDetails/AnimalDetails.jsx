@@ -29,6 +29,8 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const [enquiryOpen, setEnquiryOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const [enquiryMessage, setEnquiryMessage] = useState('')
+  const [purchaseQuantity, setPurchaseQuantity] = useState('')
+  const [offeredAmount, setOfferedAmount] = useState('')
   const [existingEnquiryId, setExistingEnquiryId] = useState('')
   const [report, setReport] = useState({ reason: 'other', details: '' })
   const [submitting, setSubmitting] = useState(false)
@@ -140,7 +142,10 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       const response = await createPurchaseRequest({
         animalId: animal._id,
         message: enquiryMessage.trim(),
+        ...(purchaseQuantity ? { requestedQuantity: Number(purchaseQuantity) } : {}),
+        ...(offeredAmount ? { offeredAmount: Number(offeredAmount) } : {}),
       })
+      const requestId = response.data.data.id || response.data.data._id
       const notificationWarning = response.data.notificationWarning
       setNotice('')
       setToast({
@@ -148,15 +153,17 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
         message: notificationWarning
           ? response.data.message
           : 'The seller has been notified. Track the response in My purchase requests.',
-        action: (
-          <Link className="toast-action" to={`/purchase-requests/${response.data.data.id}`}>
+        action: requestId ? (
+          <Link className="toast-action" to={`/purchase-requests/${requestId}`}>
             View request
           </Link>
-        ),
+        ) : undefined,
         type: notificationWarning ? 'info' : 'success',
         placement: 'center',
       })
       setEnquiryMessage('')
+      setPurchaseQuantity('')
+      setOfferedAmount('')
       setEnquiryOpen(false)
       window.dispatchEvent(new Event('farmtrade:notifications-updated'))
     } catch (requestError) {
@@ -349,6 +356,33 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       )}
       <Modal open={enquiryOpen} title="Request to purchase" description="This sends your interest to the seller. It is not a confirmed sale and does not take payment." onClose={() => setEnquiryOpen(false)}>
         <form className="enquiry-modal-form" onSubmit={submitEnquiry}>
+          <div className="enquiry-request-fields">
+            <FormField id="purchase-quantity" label="Quantity requested" hint={`Optional. Up to ${animal.quantity || 1} ${animal.quantity === 1 ? 'animal' : 'animals'} available.`}>
+              <input
+                id="purchase-quantity"
+                className="form-control"
+                type="number"
+                min="1"
+                max={animal.quantity || 1}
+                step="1"
+                inputMode="numeric"
+                value={purchaseQuantity}
+                onChange={(event) => setPurchaseQuantity(event.target.value)}
+              />
+            </FormField>
+            <FormField id="purchase-offer" label="Your offer (₹)" hint="Optional. Enter the total amount you are offering.">
+              <input
+                id="purchase-offer"
+                className="form-control"
+                type="number"
+                min="1"
+                step="0.01"
+                inputMode="decimal"
+                value={offeredAmount}
+                onChange={(event) => setOfferedAmount(event.target.value)}
+              />
+            </FormField>
+          </div>
           <FormField id="enquiry-message" label="Your message to the seller" hint="10–1,000 characters. Do not include payment details.">
             <textarea id="enquiry-message" className="form-control" rows="4" minLength={10} maxLength={1000} value={enquiryMessage} onChange={(event) => setEnquiryMessage(event.target.value)} required />
           </FormField>

@@ -18,13 +18,20 @@ import {
 } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
+import {
+  getNotifications,
+  markAllNotificationsRead,
+  markNotificationRead
+} from '../../Services/notifications'
 import { clearSession, getSession, getSessionExpiration } from '../../Services/authSession'
+import formatNotificationTime from '../../Utils/notifications'
 import Toast from '../UI/Toast'
 
 const buyerLinks = [
   { label: 'Dashboard', to: '/dashboard', Icon: LayoutDashboard },
   { label: 'Favorites', to: '/favorites', Icon: Heart },
   { label: 'Purchase requests', to: '/purchase-requests', Icon: Package },
+  { label: 'Notifications', to: '/notifications', Icon: Bell, notification: true },
   { label: 'Change password', to: '/account/security', Icon: Settings },
   { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
   { label: 'Cart', Icon: ShoppingBag, soon: true },
@@ -34,6 +41,7 @@ const buyerLinks = [
 const sellerLinks = [
   { label: 'Seller dashboard', to: '/dashboard', Icon: LayoutDashboard },
   { label: 'Buyer enquiries', to: '/seller/enquiries', Icon: MessageCircle },
+  { label: 'Notifications', to: '/notifications', Icon: Bell, notification: true },
   { label: 'My listings', Icon: Store, soon: true },
   { label: 'Add livestock', Icon: Package, soon: true },
   { label: 'Orders', Icon: ShoppingBag, soon: true },
@@ -90,12 +98,6 @@ const WorkspaceLinks = ({ items, onNavigate, notificationCount = 0 }) => (
   </>
 )
 
-const formatNotificationTime = (date) => {
-  const timestamp = new Date(date)
-  if (Number.isNaN(timestamp.getTime())) return ''
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp)
-}
-
 const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const navigate = useNavigate()
   const location = useLocation()
@@ -121,13 +123,14 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const role = session?.role || 'user'
   const notificationCount = adminNotifications.total
   const isAccountRole = role === 'user' || role === 'seller'
+  const workspaceNotificationCount = isAccountRole ? accountNotifications.unreadCount : notificationCount
   const workspaceItems = role === 'admin' ? adminLinks : role === 'seller' ? sellerLinks : buyerLinks
   const profilePath = role === 'user' ? '/account' : role === 'seller' ? '/seller/profile' : '/profile'
   const dismissAccountToast = useCallback(() => setAccountToast(null), [])
   const openAccountNotification = useCallback(async (notification) => {
     if (!notification.readAt) {
       try {
-        await api.patch(`/api/notifications/${notification.id}/read`)
+        await markNotificationRead(notification.id)
         setAccountNotifications((current) => ({
           ...current,
           unreadCount: Math.max(0, current.unreadCount - 1),
@@ -218,9 +221,9 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
     const loadNotifications = async () => {
       try {
         setAccountNotificationsLoading(true)
-        const response = await api.get('/api/notifications')
+        const response = await getNotifications()
         if (active) {
-          const nextNotifications = response.data.data.notifications
+          const nextNotifications = response.notifications
           const previousIds = accountNotificationIdsRef.current
           const newNotification = nextNotifications.find((notification) => (
             (!previousIds || !previousIds.has(notification.id)) &&
@@ -228,7 +231,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
             notification.type !== 'enquiry.sent'
           ))
           accountNotificationIdsRef.current = new Set(nextNotifications.map((notification) => notification.id))
-          setAccountNotifications(response.data.data)
+          setAccountNotifications(response)
           setAccountNotificationsError('')
           if (newNotification) {
             setAccountToast({
@@ -330,7 +333,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const markAllAccountNotificationsRead = async () => {
     setMarkingAllRead(true)
     try {
-      await api.patch('/api/notifications/read-all')
+      await markAllNotificationsRead()
       const readAt = new Date().toISOString()
       setAccountNotifications((current) => ({
         ...current,
@@ -485,6 +488,14 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
                         ))}
                       </div>
                     )}
+                    <Link
+                      className="account-notifications-open"
+                      to="/notifications"
+                      onClick={() => { if (notificationsRef.current) notificationsRef.current.open = false }}
+                    >
+                      View all updates
+                      <ArrowUpRight size={15} aria-hidden="true" />
+                    </Link>
                   </section>
                 </details>
               )}
@@ -511,7 +522,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
                 </summary>
                 <div className="workspace-popover">
                   <p className="workspace-caption">{role === 'admin' ? 'Administrator' : role === 'seller' ? 'Seller workspace' : 'Buyer account'}</p>
-                  <WorkspaceLinks items={workspaceItems} notificationCount={notificationCount} />
+                  <WorkspaceLinks items={workspaceItems} notificationCount={workspaceNotificationCount} />
                   <Link to={profilePath} className="workspace-link">
                     <UserRound size={17} aria-hidden="true" />
                     <span>Profile</span>
@@ -556,7 +567,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
           {token ? (
             <div className="mobile-workspace">
               <p className="workspace-caption">{role === 'admin' ? 'Administrator' : role === 'seller' ? 'Seller workspace' : 'Buyer account'}</p>
-              <WorkspaceLinks items={workspaceItems} onNavigate={closeMenu} notificationCount={notificationCount} />
+              <WorkspaceLinks items={workspaceItems} onNavigate={closeMenu} notificationCount={workspaceNotificationCount} />
               <NavLink to={profilePath} className="workspace-link" onClick={closeMenu}>
                 <UserRound size={17} aria-hidden="true" />
                 <span>Profile</span>

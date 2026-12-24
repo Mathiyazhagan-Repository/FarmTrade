@@ -11,6 +11,7 @@ import favoritesRoutes from './Routes/favoritesRoutes.js'
 import enquiriesRoutes from './Routes/enquiriesRoutes.js'
 import notificationsRoutes from './Routes/notificationsRoutes.js'
 import purchaseRequestsRoutes from './Routes/purchaseRequestsRoutes.js'
+import messagingRoutes from './Routes/messagingRoutes.js'
 import cors from 'cors'
 import path from 'path'
 const app = express();
@@ -33,6 +34,7 @@ app.use('/api/users', userRoutes)
 app.use('/api/favorites', favoritesRoutes)
 app.use('/api/enquiries', enquiriesRoutes)
 app.use('/api/purchase-requests', purchaseRequestsRoutes)
+app.use('/api/messages', messagingRoutes)
 app.use('/api/notifications', notificationsRoutes)
 app.use('/api/categories', categoriesRoutes)
 app.use('/api/sellers', sellersRoutes)

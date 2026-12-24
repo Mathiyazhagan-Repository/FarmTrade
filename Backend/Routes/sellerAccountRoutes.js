@@ -29,7 +29,10 @@ import {
 import {
     getSellerEnquiries,
     getEnquiry,
-    updateSellerEnquiry
+    updateSellerEnquiry,
+    getSellerPurchaseRequests,
+    getSellerPurchaseRequest,
+    updateSellerPurchaseRequest
 } from "../Controllers/enquiryController.js";
 
 const router = express.Router();
@@ -57,5 +60,9 @@ router.get("/enquiries", protect, authorize("seller"), getSellerEnquiries);
 router.get("/enquiries/:id", protect, authorize("seller"), getEnquiry);
 router.post("/enquiries/:id/respond", protect, authorize("seller"), updateSellerEnquiry);
 router.patch("/enquiries/:id/status", protect, authorize("seller"), updateSellerEnquiry);
+router.get("/purchase-requests", protect, authorize("seller"), getSellerPurchaseRequests);
+router.get("/purchase-requests/:id", protect, authorize("seller"), getSellerPurchaseRequest);
+router.post("/purchase-requests/:id/respond", protect, authorize("seller"), updateSellerPurchaseRequest);
+router.patch("/purchase-requests/:id/status", protect, authorize("seller"), updateSellerPurchaseRequest);
 
 export default router;

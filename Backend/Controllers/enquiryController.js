@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Animal from "../Models/Animal.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
+import User from "../Models/User.js";
 import {
     NOTIFICATION_FAILURE_MESSAGE,
     publishNotifications
@@ -8,18 +9,20 @@ import {
 import { syncSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
 
-const activeStatuses = ["new", "in_review", "pending", "responded", "accepted"];
+const activeStatuses = ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"];
 const normalizedStatus = (status) => (
     status === "new" || status === "in_review" ? "pending" : status
 );
 const transitions = {
     pending: ["responded", "accepted", "rejected"],
     responded: ["accepted", "rejected", "closed"],
-    accepted: ["closed"]
+    accepted: ["awaiting_payment", "closed", "cancelled"],
+    awaiting_payment: ["closed", "cancelled"]
 };
 
 const validationError = (res, message) =>
     res.status(400).json({ success: false, message });
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const serializeEnquiry = (enquiry) => {
     const data = typeof enquiry.toObject === "function" ? enquiry.toObject() : enquiry;
@@ -46,6 +49,9 @@ const serializeEnquiry = (enquiry) => {
         askingPrice: data.askingPrice ?? listing?.price ?? null,
         askingPriceUnit: data.askingPriceUnit || listing?.priceUnit || null,
         askingPriceNegotiable: data.askingPriceNegotiable ?? listing?.priceNegotiable ?? false,
+        requestedQuantity: data.requestedQuantity ?? null,
+        offeredAmount: data.offeredAmount ?? null,
+        sellerTerms: data.sellerTerms || "",
         message: data.message,
         sellerResponse: data.sellerResponse || "",
         status: normalizedStatus(data.status),
@@ -122,7 +128,7 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
                 : "The buyer sent a follow-up message.",
         targetPath: actorRole === "seller"
             ? buyerTargetPath
-            : `/seller/enquiries/${updated._id}`
+            : `/seller/purchase-requests/${updated._id}`
     }], "Enquiry update");
     return res.status(200).json({
         success: true,
@@ -146,12 +152,25 @@ export const createEnquiry = async (req, res) => {
     if (!req.params.animalId && message.length < 10) {
         return validationError(res, "Write a message of at least 10 characters.");
     }
+    const requestedQuantity = req.body?.requestedQuantity === undefined || req.body?.requestedQuantity === ""
+        ? null
+        : Number(req.body.requestedQuantity);
+    const offeredAmount = req.body?.offeredAmount === undefined || req.body?.offeredAmount === ""
+        ? null
+        : Number(req.body.offeredAmount);
+    if (requestedQuantity !== null &&
+        (!Number.isInteger(requestedQuantity) || requestedQuantity < 1 || requestedQuantity > 100000)) {
+        return validationError(res, "Requested quantity must be a whole number from 1 to 100000.");
+    }
+    if (offeredAmount !== null && (!Number.isFinite(offeredAmount) || offeredAmount < 1)) {
+        return validationError(res, "Offered amount must be at least 1.");
+    }
 
     try {
         const animal = await Animal.findOne(withPublicVisibility({
             _id: animalId,
             availability: "available"
-        })).select("_id seller title price priceUnit priceNegotiable");
+        })).select("_id seller title price priceUnit priceNegotiable quantity");
         if (!animal) {
             return res.status(404).json({
                 success: false,
@@ -169,6 +188,9 @@ export const createEnquiry = async (req, res) => {
                 success: false,
                 message: "You cannot enquire about your own listing."
             });
+        }
+        if (requestedQuantity !== null && requestedQuantity > (animal.quantity || 1)) {
+            return validationError(res, "Requested quantity exceeds the amount available in this listing.");
         }
 
         const existing = await PurchaseRequest.findOne({
@@ -192,7 +214,7 @@ export const createEnquiry = async (req, res) => {
                     type: "enquiry.received",
                     title: "A buyer sent an enquiry",
                     message: `A buyer is interested in ${animal.title}.`,
-                    targetPath: `/seller/enquiries/${existing._id}`
+                    targetPath: `/seller/purchase-requests/${existing._id}`
                 }], "Existing enquiry");
             }
             return res.status(409).json({
@@ -209,6 +231,8 @@ export const createEnquiry = async (req, res) => {
             askingPrice: animal.price,
             askingPriceUnit: animal.priceUnit,
             askingPriceNegotiable: animal.priceNegotiable,
+            requestedQuantity,
+            offeredAmount,
             message,
             status: "pending",
             reviewStatus: "new",
@@ -225,7 +249,7 @@ export const createEnquiry = async (req, res) => {
                 type: "enquiry.received",
                 title: "A buyer sent an enquiry",
                 message: `A buyer is interested in ${animal.title}.`,
-                targetPath: `/seller/enquiries/${enquiry._id}`
+                targetPath: `/seller/purchase-requests/${enquiry._id}`
             }] : []),
             {
                 user: req.user.id,
@@ -346,6 +370,201 @@ export const getSellerEnquiries = async (req, res) => {
     }
 };
 
+export const getSellerPurchaseRequests = async (req, res) => {
+    try {
+        await syncSellerEnquiryOwners(req.user.id);
+        const rawStatus = typeof req.query?.status === "string" ? req.query.status.trim().toLowerCase() : "all";
+        const statusFilter = rawStatus === "new" ? "pending" : rawStatus;
+        const validStatuses = ["all", "pending", "responded", "accepted", "rejected", "awaiting_payment", "confirmed", "cancelled", "closed", "completed"];
+        if (!validStatuses.includes(statusFilter)) {
+            return validationError(res, "Choose a valid purchase request status.");
+        }
+        const search = typeof req.query?.search === "string" ? req.query.search.trim() : "";
+        if (search.length > 100) {
+            return validationError(res, "Search must be 100 characters or fewer.");
+        }
+        const requestedPage = Number.parseInt(req.query?.page, 10);
+        const requestedLimit = Number.parseInt(req.query?.limit, 10);
+        const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+        const limit = Number.isInteger(requestedLimit)
+            ? Math.min(Math.max(requestedLimit, 1), 50)
+            : 20;
+
+        const filter = { seller: req.user.id };
+        if (statusFilter !== "all") {
+            filter.status = statusFilter === "pending"
+                ? { $in: ["new", "in_review", "pending"] }
+                : statusFilter;
+        }
+        if (search) {
+            const pattern = new RegExp(escapeRegex(search), "i");
+            const [animalIds, buyerIds] = await Promise.all([
+                Animal.find({ seller: req.user.id, title: pattern }).distinct("_id"),
+                User.find({ name: pattern }).distinct("_id")
+            ]);
+            filter.$or = [
+                { animal: { $in: animalIds } },
+                { buyer: { $in: buyerIds } },
+                { message: pattern },
+                { sellerResponse: pattern },
+                { sellerTerms: pattern }
+            ];
+        }
+        const total = await PurchaseRequest.countDocuments(filter);
+        const totalPages = Math.max(1, Math.ceil(total / limit));
+        const safePage = Math.min(page, totalPages);
+        const requests = await populateEnquiry(
+            PurchaseRequest.find(filter)
+                .sort({ updatedAt: -1, _id: -1 })
+                .skip((safePage - 1) * limit)
+                .limit(limit)
+        );
+        return res.status(200).json({
+            success: true,
+            data: requests.map(serializeEnquiry),
+            meta: {
+                page: safePage,
+                limit,
+                total,
+                totalPages
+            }
+        });
+    } catch (error) {
+        console.error("Seller purchase requests could not be loaded:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Purchase requests could not be loaded right now."
+        });
+    }
+};
+
+export const getSellerPurchaseRequest = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Purchase request ID is invalid.");
+    }
+    try {
+        const request = await populateEnquiry(PurchaseRequest.findOne({
+            _id: req.params.id,
+            seller: req.user.id
+        }));
+        if (!request) {
+            return res.status(404).json({ success: false, message: "Purchase request not found." });
+        }
+        return res.status(200).json({
+            success: true,
+            data: serializeEnquiry(request),
+            viewer: "seller"
+        });
+    } catch (error) {
+        console.error("Seller purchase request could not be loaded:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Purchase request details could not be loaded right now."
+        });
+    }
+};
+
+export const updateSellerPurchaseRequest = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Purchase request ID is invalid.");
+    }
+    const status = typeof req.body?.status === "string" ? req.body.status.trim().toLowerCase() : "";
+    const sellerTerms = typeof req.body?.sellerTerms === "string"
+        ? req.body.sellerTerms.trim()
+        : typeof req.body?.message === "string"
+            ? req.body.message.trim()
+            : "";
+    if (!["responded", "accepted", "rejected", "awaiting_payment", "closed", "cancelled"].includes(status)) {
+        return validationError(res, "Choose a valid purchase request update.");
+    }
+    if (sellerTerms.length > 2000) {
+        return validationError(res, "Seller terms must be 2,000 characters or fewer.");
+    }
+    if (["responded", "awaiting_payment"].includes(status) && sellerTerms.length < 10) {
+        return validationError(res, "Add terms or a response of at least 10 characters.");
+    }
+
+    try {
+        const request = await PurchaseRequest.findOne({
+            _id: req.params.id,
+            seller: req.user.id
+        });
+        if (!request) {
+            return res.status(404).json({ success: false, message: "Purchase request not found." });
+        }
+        if (request.buyer?.toString() === req.user.id) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot update your own purchase request."
+            });
+        }
+        const currentStatus = normalizedStatus(request.status);
+        if (!transitions[currentStatus]?.includes(status)) {
+            return res.status(409).json({
+                success: false,
+                message: `This purchase request cannot move from ${currentStatus} to ${status}.`
+            });
+        }
+        const updated = await PurchaseRequest.findOneAndUpdate(
+            {
+                _id: request._id,
+                status: request.status,
+                seller: req.user.id
+            },
+            {
+                $set: {
+                    status,
+                    sellerTerms: sellerTerms || request.sellerTerms || "",
+                    ...(sellerTerms ? { sellerResponse: sellerTerms } : {})
+                },
+                $push: {
+                    statusHistory: {
+                        status,
+                        actor: req.user.id,
+                        actorRole: "seller",
+                        message: sellerTerms
+                    }
+                }
+            },
+            { new: true, runValidators: true }
+        );
+        if (!updated) {
+            return res.status(409).json({
+                success: false,
+                message: "This purchase request changed before your update was saved. Refresh and try again."
+            });
+        }
+        const notificationDelivered = await publishNotifications([{
+            user: updated.buyer,
+            eventKey: `purchase-request:${updated._id}:${status}:${updated.updatedAt?.getTime?.() || Date.now()}`,
+            type: "enquiry.updated",
+            title: status === "rejected"
+                ? "Your purchase request was declined"
+                : status === "accepted"
+                    ? "Your purchase request was accepted"
+                    : status === "awaiting_payment"
+                        ? "Payment terms are awaiting payment"
+                        : "Your purchase request was updated",
+            message: "Open the purchase request to review the seller's latest terms.",
+            targetPath: `/purchase-requests/${updated._id}`
+        }], "Purchase request update");
+        return res.status(200).json({
+            success: true,
+            message: notificationDelivered
+                ? "Purchase request updated."
+                : `Purchase request updated. ${NOTIFICATION_FAILURE_MESSAGE}`,
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
+            data: serializeEnquiry(updated)
+        });
+    } catch (error) {
+        console.error("Seller purchase request update failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "This purchase request could not be updated right now."
+        });
+    }
+};
+
 export const getEnquiry = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
         return validationError(res, "Enquiry ID is invalid.");
@@ -427,10 +646,10 @@ export const replyToEnquiry = async (req, res) => {
         if (!enquiry) {
             return res.status(404).json({ success: false, message: "Enquiry not found." });
         }
-        if (normalizedStatus(enquiry.status) !== "responded") {
+        if (!["responded", "accepted"].includes(normalizedStatus(enquiry.status))) {
             return res.status(409).json({
                 success: false,
-                message: "You can send a follow-up after the seller responds."
+                message: "You can send a follow-up after the seller responds or accepts the request."
             });
         }
         return await updateStatus({

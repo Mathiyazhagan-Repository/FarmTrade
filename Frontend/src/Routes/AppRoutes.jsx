@@ -40,6 +40,8 @@ import AddressesPage from '../Pages/Account/AddressesPage'
 import SecuritySettings from '../Pages/Account/SecuritySettings'
 import Enquiries from '../Pages/Enquiries/Enquiries'
 import EnquiryDetails from '../Pages/Enquiries/EnquiryDetails'
+import Messages from '../Pages/Messages/Messages'
+import Notifications from '../Pages/Notifications/Notifications'
 
 const AppRoutes = ({
   favorites,
@@ -86,6 +88,11 @@ const AppRoutes = ({
             />
           </ProtectedRoute>
         } />
+        <Route path="/notifications" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <Notifications />
+          </ProtectedRoute>
+        } />
         <Route path="/enquiries" element={
           <ProtectedRoute allowedRoles={['user', 'seller']}>
             <Enquiries mode="buyer" />
@@ -114,6 +121,36 @@ const AppRoutes = ({
         <Route path="/seller/enquiries/:id" element={
           <ProtectedRoute allowedRoles={['seller']}>
             <EnquiryDetails mode="seller" />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/purchase-requests" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <Enquiries mode="seller" purchaseRequests />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/purchase-requests/:id" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <EnquiryDetails mode="seller" purchaseRequests />
+          </ProtectedRoute>
+        } />
+        <Route path="/messages" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <Messages mode="buyer" />
+          </ProtectedRoute>
+        } />
+        <Route path="/messages/:id" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <Messages mode="buyer" />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/messages" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <Messages mode="seller" />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/messages/:id" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <Messages mode="seller" />
           </ProtectedRoute>
         } />
         <Route path="/editAnimal/:id"

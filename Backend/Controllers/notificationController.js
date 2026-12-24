@@ -18,7 +18,7 @@ const reconcilePendingSellerEnquiries = async (sellerId) => {
     await syncSellerEnquiryOwners(sellerId);
     const enquiries = await PurchaseRequest.find({
         seller: sellerId,
-        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"] }
     })
         .select("_id animal")
         .populate("animal", "title")
@@ -32,14 +32,14 @@ const reconcilePendingSellerEnquiries = async (sellerId) => {
         type: "enquiry.received",
         title: "A buyer sent an enquiry",
         message: `A buyer is interested in ${enquiry.animal?.title || "your listing"}.`,
-        targetPath: `/seller/enquiries/${enquiry._id}`
+        targetPath: `/seller/purchase-requests/${enquiry._id}`
     })), "Pending seller enquiry");
 };
 
 const reconcileBuyerEnquiries = async (buyerId) => {
     const enquiries = await PurchaseRequest.find({
         buyer: buyerId,
-        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"] }
     })
         .select("_id animal")
         .populate("animal", "title")
@@ -91,6 +91,25 @@ export const getNotifications = async (req, res) => {
     }
 };
 
+export const getUnreadNotificationCount = async (req, res) => {
+    try {
+        const unreadCount = await Notification.countDocuments({
+            user: req.user.id,
+            readAt: null
+        });
+        return res.status(200).json({
+            success: true,
+            data: { unreadCount }
+        });
+    } catch (error) {
+        console.error("Unread notification count could not be loaded:", error);
+        return res.status(500).json({
+            success: false,
+            message: "The unread notification count could not be loaded right now."
+        });
+    }
+};
+
 export const markNotificationRead = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({
@@ -125,6 +144,37 @@ export const markNotificationRead = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "This notification could not be updated right now."
+        });
+    }
+};
+
+export const deleteNotification = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(400).json({
+            success: false,
+            message: "Notification ID is invalid."
+        });
+    }
+    try {
+        const result = await Notification.deleteOne({
+            _id: req.params.id,
+            user: req.user.id
+        });
+        if (result.deletedCount === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Notification not found."
+            });
+        }
+        return res.status(200).json({
+            success: true,
+            data: { id: req.params.id }
+        });
+    } catch (error) {
+        console.error("Notification could not be deleted:", error);
+        return res.status(500).json({
+            success: false,
+            message: "This notification could not be deleted right now."
         });
     }
 };
