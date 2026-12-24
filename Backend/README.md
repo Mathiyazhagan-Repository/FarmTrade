@@ -70,6 +70,19 @@ An open buyer/listing pair is protected by a partial unique index, so duplicate 
 The older `POST /api/inquiries/animals/:animalId/purchase-requests` path remains available for existing clients.
 FarmTrade does not support online checkout, payment, delivery tracking, or a separately agreed transaction amount yet. Seller acceptance records an accepted request, not a completed sale or reservation. Buyers should confirm the final price and pickup arrangements directly with the seller.
 
+## Transaction completion and buyer reviews
+
+Purchase requests are not completed when a seller accepts them. After arranging pickup and payment directly, both the buyer and seller must confirm completion on the request. Only requests with both confirmations can move to `completed`, and only their buyer can review that transaction. FarmTrade does not process or verify the offline payment or livestock handover.
+
+- `PUT /api/purchase-requests/:id/confirm-completion` records the signed-in buyer's or seller's confirmation. The endpoint is idempotent; the second party's confirmation marks the request complete.
+- `GET /api/purchase-requests/:id/review` returns review eligibility and the buyer's review for an owned request.
+- `POST /api/purchase-requests/:id/review` submits one 1–5 star review with 10–1,500 characters of text, only after both parties have confirmed completion.
+- `GET /api/reviews/sellers/:sellerId` returns public reviews and the seller's average rating and review count.
+- `GET /api/reviews/my` returns the signed-in buyer's reviews.
+- `PUT /api/reviews/:id` and `DELETE /api/reviews/:id` edit or delete only the signed-in buyer's review.
+
+The review collection has a unique index on `purchaseRequest` to prevent duplicate feedback, including concurrent submissions. Seller ratings are calculated from these verified transaction reviews; listing approval reviews are a separate admin workflow. Provision the review indexes during deployment if automatic Mongoose index creation is disabled.
+
 ## Buyer and seller notifications
 
 Notifications are authenticated and scoped to the signed-in buyer or seller. Each item has a recipient-specific read state and an internal destination.
@@ -80,7 +93,7 @@ Notifications are authenticated and scoped to the signed-in buyer or seller. Eac
 - `PUT /api/notifications/read-all` marks all of the recipient's unread notifications as read. The legacy `PATCH` method remains supported.
 - `DELETE /api/notifications/:id` deletes one of the recipient's notifications.
 
-Notifications are created for enquiry submission confirmations, new enquiries, buyer cancellations, seller replies and decisions, marketplace messages, listing review results, and saved listings becoming unavailable. The buyer and seller notification feeds reconcile up to 30 newest active enquiries so an existing enquiry still appears if its original notification was missed. A failed notification write does not undo the underlying enquiry or listing change; the response includes a warning and the failure is logged. Provision the `Notification` indexes during deployment if automatic Mongoose index creation is disabled.
+Notifications are created for enquiry submission confirmations, new enquiries, buyer cancellations, seller replies and decisions, marketplace messages, buyer reviews, listing review results, and saved listings becoming unavailable. The buyer and seller notification feeds reconcile up to 30 newest active enquiries so an existing enquiry still appears if its original notification was missed. A failed notification write does not undo the underlying enquiry or listing change; the response includes a warning and the failure is logged. Provision the `Notification` indexes during deployment if automatic Mongoose index creation is disabled.
 
 ## Seller profile management
 

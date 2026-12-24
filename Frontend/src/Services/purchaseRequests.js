@@ -9,6 +9,16 @@ const withLegacyFallback = async (request, legacyRequest) => {
   }
 }
 
+const withLegacySellerFallback = async (request, legacyRequest) => {
+  try {
+    return await request()
+  } catch (requestError) {
+    if (requestError.response?.status !== 404) throw requestError
+    const response = await legacyRequest()
+    return { ...response, legacySellerApi: true }
+  }
+}
+
 const normalizePurchaseRequestId = (purchaseRequest) => {
   const id = purchaseRequest?.id ?? purchaseRequest?._id
   return id == null ? purchaseRequest : { ...purchaseRequest, id: String(id) }
@@ -22,7 +32,7 @@ export const createPurchaseRequest = (data) => withLegacyFallback(
 export const getMyPurchaseRequests = async () => {
   const response = await withLegacyFallback(
     () => api.get('/api/purchase-requests/my'),
-    () => api.get('/api/enquiries/my')
+    async () => ({ ...(await api.get('/api/enquiries/my')), legacyPurchaseApi: true })
   )
   if (Array.isArray(response.data?.data)) {
     return {
@@ -38,10 +48,11 @@ export const getMyPurchaseRequests = async () => {
 
 export const getPurchaseRequest = async (id) => {
   try {
-    return await withLegacyFallback(
+    const response = await withLegacyFallback(
       () => api.get(`/api/purchase-requests/${id}`),
-      () => api.get(`/api/enquiries/${id}`)
+      async () => ({ ...(await api.get(`/api/enquiries/${id}`)), legacyPurchaseApi: true })
     )
+    return response
   } catch (requestError) {
     if (requestError.response?.status !== 404) throw requestError
 
@@ -59,6 +70,7 @@ export const getPurchaseRequest = async (id) => {
     return {
       ...response,
       data: { ...response.data, data: purchaseRequest, viewer: 'buyer' },
+      legacyPurchaseApi: true,
     }
   }
 }
@@ -71,4 +83,22 @@ export const cancelPurchaseRequest = (id) => withLegacyFallback(
 export const followUpPurchaseRequest = (id, data) => withLegacyFallback(
   () => api.put(`/api/purchase-requests/${id}/follow-up`, data),
   () => api.put(`/api/enquiries/${id}/follow-up`, data)
+)
+
+export const getSellerPurchaseRequests = (config) => withLegacySellerFallback(
+  () => api.get('/api/seller/purchase-requests', config),
+  () => api.get('/api/seller/enquiries', config)
+)
+
+export const getSellerPurchaseRequest = (id) => withLegacySellerFallback(
+  () => api.get(`/api/seller/purchase-requests/${id}`),
+  () => api.get(`/api/seller/enquiries/${id}`)
+)
+
+export const updateSellerPurchaseRequest = (id, data) => withLegacySellerFallback(
+  () => api.post(`/api/seller/purchase-requests/${id}/respond`, data),
+  () => api.post(`/api/seller/enquiries/${id}/respond`, {
+    status: data.status,
+    message: data.message || data.sellerTerms || '',
+  })
 )

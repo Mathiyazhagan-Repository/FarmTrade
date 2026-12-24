@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Animal from "../Models/Animal.js";
 import User from "../Models/User.js";
 import { parseMarketplaceQuery } from "../Utils/marketplaceQuery.js";
+import { getSellerRatingSummaries } from "../Utils/reviewRatings.js";
 
 const sellerSelection = "name profileImage sellerApplication.businessName sellerApplication.location sellerApplication.description sellerApplication.status isFeaturedSeller createdAt";
 const publicListingStatus = {
@@ -15,23 +16,26 @@ const withListingCounts = async (sellers) => {
     if (!sellers.length) return sellers;
 
     const sellerIds = sellers.map((seller) => seller._id);
-    const counts = await Animal.aggregate([
-        {
-            $match: {
-                seller: { $in: sellerIds },
-                availability: "available",
-                ...publicListingStatus
-            }
-        },
-        { $group: { _id: "$seller", count: { $sum: 1 } } }
+    const [counts, ratingSummaries] = await Promise.all([
+        Animal.aggregate([
+            {
+                $match: {
+                    seller: { $in: sellerIds },
+                    availability: "available",
+                    ...publicListingStatus
+                }
+            },
+            { $group: { _id: "$seller", count: { $sum: 1 } } }
+        ]),
+        getSellerRatingSummaries(sellerIds)
     ]);
     const countBySeller = new Map(counts.map((entry) => [entry._id.toString(), entry.count]));
 
     return sellers.map((seller) => ({
         ...seller,
         listingCount: countBySeller.get(seller._id.toString()) || 0,
-        rating: null,
-        reviewCount: 0
+        rating: ratingSummaries.get(seller._id.toString())?.averageRating ?? null,
+        reviewCount: ratingSummaries.get(seller._id.toString())?.reviewCount || 0
     }));
 };
 

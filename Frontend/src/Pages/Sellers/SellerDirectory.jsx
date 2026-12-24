@@ -55,6 +55,7 @@ const SellerDirectory = () => {
                 image={seller.profileImage ? `${import.meta.env.VITE_API_URL}${seller.profileImage}` : ''}
                 location={seller.sellerApplication?.location}
                 rating={seller.rating}
+                reviewCount={seller.reviewCount}
                 listingCount={seller.listingCount}
                 approved
               />

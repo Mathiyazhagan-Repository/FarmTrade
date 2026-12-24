@@ -9,6 +9,7 @@ import {
   MapPin,
   MessageCircle,
   Send,
+  Star,
   ShieldCheck,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -17,6 +18,8 @@ import {
   cancelPurchaseRequest,
   followUpPurchaseRequest,
   getPurchaseRequest,
+  getSellerPurchaseRequest,
+  updateSellerPurchaseRequest,
 } from '../../Services/purchaseRequests'
 import Button from '../../Components/UI/Button'
 import ConfirmationDialog from '../../Components/UI/ConfirmationDialog'
@@ -27,6 +30,11 @@ import { ErrorState } from '../../Components/UI/Feedback'
 import formatCurrency from '../../Utils/formatCurrency'
 import getAnimalPriceUnitLabel from '../../Utils/getAnimalPriceUnitLabel'
 import { enquiryStatusLabels, formatEnquiryDate } from '../../Utils/enquiries'
+import {
+  confirmPurchaseRequestCompletion,
+  getPurchaseRequestReview,
+  submitPurchaseRequestReview
+} from '../../Services/reviews'
 
 const sellerTransitions = {
   pending: ['responded', 'accepted', 'rejected'],
@@ -41,6 +49,12 @@ const sellerPurchaseRequestTransitions = {
   awaiting_payment: ['closed', 'cancelled'],
 }
 
+const legacySellerPurchaseRequestTransitions = {
+  pending: ['responded', 'accepted', 'rejected'],
+  responded: ['accepted', 'rejected', 'closed'],
+  accepted: ['closed'],
+}
+
 const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const { id } = useParams()
   const isSeller = mode === 'seller'
@@ -52,6 +66,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const [viewer, setViewer] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [legacyPurchaseApi, setLegacyPurchaseApi] = useState(false)
   const [actionError, setActionError] = useState('')
   const [toast, setToast] = useState(null)
   const [responseMessage, setResponseMessage] = useState('')
@@ -61,6 +76,13 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const [paymentPreviewOpen, setPaymentPreviewOpen] = useState(false)
   const [paymentPreviewStep, setPaymentPreviewStep] = useState('offer')
   const [offerConfirmed, setOfferConfirmed] = useState(false)
+  const [completionDialogOpen, setCompletionDialogOpen] = useState(false)
+  const [confirmingCompletion, setConfirmingCompletion] = useState(false)
+  const [reviewData, setReviewData] = useState(null)
+  const [reviewError, setReviewError] = useState('')
+  const [reviewRating, setReviewRating] = useState('5')
+  const [reviewText, setReviewText] = useState('')
+  const [savingReview, setSavingReview] = useState(false)
   const dismissToast = useCallback(() => setToast(null), [])
 
   const openPaymentPreview = () => {
@@ -78,11 +100,35 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
     try {
       setLoading(true)
       setError('')
-      const response = isPurchaseRequest && !isSeller
-        ? await getPurchaseRequest(id)
-        : await api.get(`${apiBase}/${id}`)
+      const response = isSeller && isPurchaseRequest
+        ? await getSellerPurchaseRequest(id)
+        : isPurchaseRequest
+          ? await getPurchaseRequest(id)
+          : await api.get(`${apiBase}/${id}`)
       setEnquiry(response.data.data)
       setViewer(response.data.viewer)
+      setLegacyPurchaseApi(response.legacyPurchaseApi === true || response.legacySellerApi === true)
+      setReviewData(null)
+      setReviewError('')
+      if (
+        isPurchaseRequest &&
+        response.legacyPurchaseApi !== true &&
+        response.legacySellerApi !== true &&
+        response.data.viewer === 'buyer' &&
+        response.data.data.status === 'completed'
+      ) {
+        try {
+          const reviewResponse = await getPurchaseRequestReview(id)
+          setReviewData(reviewResponse.data.data)
+          if (reviewResponse.data.data.review) {
+            setReviewRating(String(reviewResponse.data.data.review.rating))
+            setReviewText(reviewResponse.data.data.review.text)
+          }
+        } catch (reviewRequestError) {
+          console.error('Purchase request review could not be loaded:', reviewRequestError)
+          setReviewError(reviewRequestError.response?.data?.message || 'Your review status could not be loaded.')
+        }
+      }
     } catch (requestError) {
       console.error('Enquiry details could not be loaded:', requestError)
       setError(
@@ -104,7 +150,11 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const imageUrl = animalImage
     ? animalImage.startsWith('http') ? animalImage : `${import.meta.env.VITE_API_URL || ''}${animalImage}`
     : ''
-  const availableTransitions = (isPurchaseRequest ? sellerPurchaseRequestTransitions : sellerTransitions)[enquiry?.status] || []
+  const availableTransitions = (
+    isPurchaseRequest
+      ? legacyPurchaseApi ? legacySellerPurchaseRequestTransitions : sellerPurchaseRequestTransitions
+      : sellerTransitions
+  )[enquiry?.status] || []
   const history = enquiry?.statusHistory?.length
     ? enquiry.statusHistory
     : enquiry ? [{ status: enquiry.status, actorRole: 'buyer', message: '', createdAt: enquiry.createdAt }] : []
@@ -114,12 +164,16 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
     try {
       setSaving(true)
       setActionError('')
-      const response = await api.post(`${apiBase}/${id}/respond`, {
+      const update = {
         status,
         message: responseMessage.trim(),
         ...(isPurchaseRequest ? { sellerTerms: responseMessage.trim() } : {}),
-      })
+      }
+      const response = isSeller && isPurchaseRequest
+        ? await updateSellerPurchaseRequest(id, update)
+        : await api.post(`${apiBase}/${id}/respond`, update)
       setEnquiry(response.data.data)
+      setLegacyPurchaseApi(response.legacySellerApi === true || response.legacyPurchaseApi === true)
       setResponseMessage('')
       setToast({
         title: status === 'responded' ? 'Response sent' : isPurchaseRequest ? 'Purchase request updated' : 'Enquiry updated',
@@ -155,6 +209,59 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
       setActionError(requestError.response?.data?.message || 'The enquiry could not be cancelled.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const confirmCompletion = async () => {
+    try {
+      setConfirmingCompletion(true)
+      setActionError('')
+      const response = await confirmPurchaseRequestCompletion(id)
+      setEnquiry(response.data.data)
+      setCompletionDialogOpen(false)
+      setToast({
+        title: response.data.data.status === 'completed' ? 'Transaction confirmed complete' : 'Confirmation saved',
+        message: response.data.message,
+        type: 'success',
+        placement: 'center',
+      })
+      if (response.data.data.status === 'completed' && viewer === 'buyer') {
+        try {
+          const reviewResponse = await getPurchaseRequestReview(id)
+          setReviewData(reviewResponse.data.data)
+          setReviewError('')
+        } catch (reviewRequestError) {
+          console.error('Purchase request review could not be loaded:', reviewRequestError)
+          setReviewError(reviewRequestError.response?.data?.message || 'Your review status could not be loaded.')
+        }
+      }
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || 'Your completion confirmation could not be saved.')
+    } finally {
+      setConfirmingCompletion(false)
+    }
+  }
+
+  const submitReview = async (event) => {
+    event.preventDefault()
+    try {
+      setSavingReview(true)
+      setReviewError('')
+      const response = await submitPurchaseRequestReview(id, {
+        rating: Number(reviewRating),
+        text: reviewText.trim()
+      })
+      setReviewData({ eligible: true, review: response.data.data.review })
+      setToast({
+        title: 'Review published',
+        message: 'Your feedback is now visible on the seller’s profile.',
+        type: 'success',
+        placement: 'center',
+      })
+    } catch (requestError) {
+      setReviewError(requestError.response?.data?.message || 'Your review could not be published.')
+    } finally {
+      setSavingReview(false)
     }
   }
 
@@ -216,8 +323,8 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
       message: 'FarmTrade has not processed or verified a payment. Keep the seller’s confirmation and pickup details for your records.',
     },
     completed: {
-      title: 'This request is marked completed',
-      message: 'FarmTrade does not record payment or delivery for this request.',
+      title: 'Both parties confirmed completion',
+      message: 'You and the seller confirmed the livestock handover and payment happened directly. FarmTrade did not process or verify payment.',
     },
   }[enquiry.status]
 
@@ -225,6 +332,11 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
     <div className="page-shell enquiry-detail-page">
       <Link to={backPath} className="enquiry-back-link"><ArrowLeft size={16} aria-hidden="true" /> Back to enquiries</Link>
       {actionError && <p className="form-error enquiry-notice" role="alert">{actionError}</p>}
+      {isPurchaseRequest && legacyPurchaseApi && (
+        <p className="purchase-request-compat-notice" role="status">
+          The connected server is using the older enquiry API. Existing request details remain available, but completion confirmations and transaction reviews require a backend redeploy.
+        </p>
+      )}
 
       <header className="enquiry-detail-header">
         <div>
@@ -315,6 +427,100 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
                 <ShieldCheck size={15} aria-hidden="true" />
                 Prototype only. No payment will be taken.
               </p>
+            </section>
+          )}
+
+          {isPurchaseRequest && !legacyPurchaseApi && ['accepted', 'awaiting_payment', 'confirmed'].includes(enquiry.status) && (
+            <section className="purchase-completion-panel" aria-labelledby="purchase-completion-heading">
+              <div className="purchase-completion-heading">
+                <span className="purchase-completion-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
+                <div>
+                  <p className="section-kicker">After pickup</p>
+                  <h2 id="purchase-completion-heading">Confirm the transaction is complete</h2>
+                </div>
+              </div>
+              <p>
+                Confirm only after the livestock has been handed over and payment has been handled directly with the seller. FarmTrade does not process or verify payment.
+              </p>
+              <div className="purchase-completion-parties" aria-label="Completion confirmations">
+                <span className={enquiry.completionConfirmations?.buyerConfirmedAt ? 'is-confirmed' : ''}>
+                  <Check size={15} aria-hidden="true" /> Buyer
+                  {enquiry.completionConfirmations?.buyerConfirmedAt ? ' confirmed' : ' confirmation needed'}
+                </span>
+                <span className={enquiry.completionConfirmations?.sellerConfirmedAt ? 'is-confirmed' : ''}>
+                  <Check size={15} aria-hidden="true" /> Seller
+                  {enquiry.completionConfirmations?.sellerConfirmedAt ? ' confirmed' : ' confirmation needed'}
+                </span>
+              </div>
+              {enquiry.completionConfirmations?.[viewer === 'seller' ? 'sellerConfirmedAt' : 'buyerConfirmedAt'] ? (
+                <p className="purchase-completion-waiting" role="status">
+                  Your confirmation is saved. The request will be completed after the other party confirms.
+                </p>
+              ) : (
+                <Button type="button" onClick={() => setCompletionDialogOpen(true)} disabled={confirmingCompletion}>
+                  <Check size={16} aria-hidden="true" /> Confirm transaction complete
+                </Button>
+              )}
+            </section>
+          )}
+
+          {isPurchaseRequest && !legacyPurchaseApi && viewer === 'buyer' && enquiry.status === 'completed' && (
+            <section className="transaction-review-panel" aria-labelledby="transaction-review-heading">
+              <div className="transaction-review-heading">
+                <span className="transaction-review-icon"><Star size={19} aria-hidden="true" /></span>
+                <div>
+                  <p className="section-kicker">Verified transaction</p>
+                  <h2 id="transaction-review-heading">Review your experience</h2>
+                </div>
+              </div>
+              {reviewError && <p className="form-error" role="alert">{reviewError}</p>}
+              {reviewData?.review ? (
+                <div className="transaction-review-saved">
+                  <p>You rated this transaction {reviewData.review.rating} out of 5 stars.</p>
+                  <blockquote>{reviewData.review.text}</blockquote>
+                  <Link to="/my-reviews" className="text-link">Edit or remove your review</Link>
+                </div>
+              ) : reviewData?.eligible ? (
+                <form className="transaction-review-form" onSubmit={submitReview}>
+                  <label htmlFor="transaction-review-rating">Your rating</label>
+                  <select
+                    id="transaction-review-rating"
+                    className="form-control"
+                    value={reviewRating}
+                    onChange={(event) => setReviewRating(event.target.value)}
+                  >
+                    <option value="5">5 stars — Excellent</option>
+                    <option value="4">4 stars — Good</option>
+                    <option value="3">3 stars — Fair</option>
+                    <option value="2">2 stars — Needs improvement</option>
+                    <option value="1">1 star — Poor</option>
+                  </select>
+                  <label htmlFor="transaction-review-text">Your review</label>
+                  <textarea
+                    id="transaction-review-text"
+                    className="form-control"
+                    rows="4"
+                    minLength={10}
+                    maxLength={1500}
+                    required
+                    value={reviewText}
+                    onChange={(event) => setReviewText(event.target.value)}
+                    placeholder="Share what went well or what could have been better."
+                  />
+                  <div className="transaction-review-form-footer">
+                    <small>{reviewText.trim().length}/1,500 characters (at least 10)</small>
+                    <Button type="submit" disabled={savingReview || reviewText.trim().length < 10}>
+                      <Star size={16} aria-hidden="true" /> {savingReview ? 'Publishing…' : 'Publish review'}
+                    </Button>
+                  </div>
+                </form>
+              ) : reviewData ? (
+                <p className="transaction-review-loading" role="status">
+                  A review is unavailable because this request does not have both completion confirmations.
+                </p>
+              ) : reviewError ? null : (
+                <p className="transaction-review-loading" role="status">Checking review eligibility…</p>
+              )}
             </section>
           )}
 
@@ -510,6 +716,16 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
         isConfirming={saving}
         onCancel={() => !saving && setCancelOpen(false)}
         onConfirm={cancelEnquiry}
+      />
+      <ConfirmationDialog
+        open={completionDialogOpen}
+        title="Confirm this transaction is complete?"
+        description="Only confirm if the livestock has been handed over and payment has been completed directly. The other party must also confirm before the buyer can review."
+        confirmLabel="Confirm completion"
+        confirmingLabel="Saving confirmation…"
+        isConfirming={confirmingCompletion}
+        onCancel={() => !confirmingCompletion && setCompletionDialogOpen(false)}
+        onConfirm={confirmCompletion}
       />
       <Modal
         open={paymentPreviewOpen}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Clock3, MessageCircle, Search, SlidersHorizontal, Sprout } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import api from '../../Services/api'
-import { getMyPurchaseRequests } from '../../Services/purchaseRequests'
+import { getMyPurchaseRequests, getSellerPurchaseRequests } from '../../Services/purchaseRequests'
 import { EmptyState, ErrorState } from '../../Components/UI/Feedback'
 import { enquiryStatusLabels, formatEnquiryDate } from '../../Utils/enquiries'
 import formatCurrency from '../../Utils/formatCurrency'
@@ -17,6 +17,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
   const [error, setError] = useState('')
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
+  const [legacySellerApi, setLegacySellerApi] = useState(null)
   const [sortOrder, setSortOrder] = useState('newest')
   const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 })
 
@@ -24,18 +25,18 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
     try {
       setLoading(true)
       setError('')
-      const endpoint = isSeller
-        ? isSellerPurchaseRequests ? '/api/seller/purchase-requests' : '/api/seller/enquiries'
-        : isPurchaseRequestList ? '/api/purchase-requests/my' : '/api/enquiries/my'
       const requestConfig = {
         params: isSeller ? { status, search, page: meta.page, limit: meta.limit } : undefined,
       }
-      const response = isPurchaseRequestList
-        ? await getMyPurchaseRequests()
-        : await api.get(endpoint, requestConfig)
+      const response = isSellerPurchaseRequests
+        ? await getSellerPurchaseRequests(requestConfig)
+        : isPurchaseRequestList
+          ? await getMyPurchaseRequests()
+          : await api.get(isSeller ? '/api/seller/enquiries' : '/api/enquiries/my', requestConfig)
       if (!Array.isArray(response.data.data)) {
         throw new Error('The enquiries service returned an invalid response.')
       }
+      setLegacySellerApi(response.legacySellerApi === true)
       setEnquiries(response.data.data)
       if (response.data.meta) setMeta(response.data.meta)
     } catch (requestError) {
@@ -118,6 +119,12 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
         </div>
       </header>
 
+      {isSellerPurchaseRequests && legacySellerApi && (
+        <p className="purchase-request-compat-notice" role="status">
+          The connected server has not been updated with the full purchase-request API. You can still review and respond using the existing enquiry service; quantity, offer, and payment-status features will be available after the backend is redeployed.
+        </p>
+      )}
+
       {isPurchaseRequestList && enquiries.length > 0 && (
         <section className="purchase-history-toolbar" aria-label="Search and filter purchase requests">
           <label className="purchase-history-search">
@@ -177,7 +184,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
               ['responded', 'Responded'],
               ['accepted', 'Accepted'],
               ['rejected', 'Rejected'],
-              ...(isSellerPurchaseRequests ? [
+              ...(isSellerPurchaseRequests && legacySellerApi === false ? [
                 ['awaiting_payment', 'Awaiting payment'],
                 ['confirmed', 'Confirmed'],
                 ['completed', 'Completed'],
@@ -306,7 +313,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                     ? 'Payment is arranged directly with the seller. FarmTrade has not processed it.'
                     : enquiry.status === 'confirmed'
                       ? 'This request is marked confirmed. FarmTrade has not processed a payment.'
-                      : 'This request is marked completed. FarmTrade does not record payment here.'}
+                      : 'Both parties confirmed completion. FarmTrade did not process or verify payment.'}
                 </p>
               )}
               {enquiry.message && <p className="enquiry-list-message">{enquiry.message}</p>}
@@ -330,7 +337,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                     accepted: 'Seller accepted this request',
                     awaiting_payment: 'Payment is handled outside FarmTrade',
                     confirmed: 'Request marked confirmed',
-                    completed: 'Request marked completed',
+                    completed: 'Both parties confirmed this transaction',
                     rejected: 'Seller declined this request',
                     cancelled: 'Request cancelled',
                     closed: 'Request closed',
@@ -339,7 +346,9 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                 <Link to={`${detailBase}/${enquiry.id}`} aria-label={`View ${isPurchaseRequestList ? 'purchase request' : 'enquiry'} for ${enquiry.animal?.title || 'unavailable listing'}`}>
                   {isSeller && ['pending', 'responded', 'accepted', 'awaiting_payment'].includes(enquiry.status)
                     ? isSellerPurchaseRequests ? 'Review request' : 'Review enquiry'
-                    : isPurchaseRequestList ? 'View request' : 'View details'}
+                    : isPurchaseRequestList && enquiry.status === 'completed'
+                      ? 'Review your experience'
+                      : isPurchaseRequestList ? 'View request' : 'View details'}
                   <ArrowRight size={16} aria-hidden="true" />
                 </Link>
               </div>

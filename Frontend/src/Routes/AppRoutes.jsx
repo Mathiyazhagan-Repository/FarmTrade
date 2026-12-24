@@ -42,6 +42,7 @@ import Enquiries from '../Pages/Enquiries/Enquiries'
 import EnquiryDetails from '../Pages/Enquiries/EnquiryDetails'
 import Messages from '../Pages/Messages/Messages'
 import Notifications from '../Pages/Notifications/Notifications'
+import MyReviews from '../Pages/MyReviews/MyReviews'
 
 const AppRoutes = ({
   favorites,
@@ -91,6 +92,11 @@ const AppRoutes = ({
         <Route path="/notifications" element={
           <ProtectedRoute allowedRoles={['user', 'seller']}>
             <Notifications />
+          </ProtectedRoute>
+        } />
+        <Route path="/my-reviews" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <MyReviews />
           </ProtectedRoute>
         } />
         <Route path="/enquiries" element={

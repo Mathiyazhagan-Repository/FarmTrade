@@ -60,6 +60,16 @@ const purchaseRequestSchema = new mongoose.Schema(
             enum: ["new", "in_review", "pending", "responded", "accepted", "rejected", "awaiting_payment", "confirmed", "cancelled", "closed", "completed"],
             default: "pending"
         },
+        completionConfirmations: {
+            buyerConfirmedAt: {
+                type: Date,
+                default: null
+            },
+            sellerConfirmedAt: {
+                type: Date,
+                default: null
+            }
+        },
         reviewStatus: {
             type: String,
             enum: ["new", "in_review", "closed"]

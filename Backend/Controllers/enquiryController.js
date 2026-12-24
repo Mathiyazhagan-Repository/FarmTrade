@@ -10,6 +10,11 @@ import { syncSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
 
 const activeStatuses = ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"];
+const completionEligibleStatuses = ["accepted", "awaiting_payment", "confirmed"];
+const hasCompletionConfirmation = (request) => Boolean(
+    request.completionConfirmations?.buyerConfirmedAt ||
+    request.completionConfirmations?.sellerConfirmedAt
+);
 const normalizedStatus = (status) => (
     status === "new" || status === "in_review" ? "pending" : status
 );
@@ -55,6 +60,10 @@ const serializeEnquiry = (enquiry) => {
         message: data.message,
         sellerResponse: data.sellerResponse || "",
         status: normalizedStatus(data.status),
+        completionConfirmations: {
+            buyerConfirmedAt: data.completionConfirmations?.buyerConfirmedAt || null,
+            sellerConfirmedAt: data.completionConfirmations?.sellerConfirmedAt || null
+        },
         statusHistory: (data.statusHistory || []).map((entry) => ({
             status: entry.status,
             actorRole: entry.actorRole,
@@ -498,6 +507,12 @@ export const updateSellerPurchaseRequest = async (req, res) => {
                 message: "You cannot update your own purchase request."
             });
         }
+        if (hasCompletionConfirmation(request)) {
+            return res.status(409).json({
+                success: false,
+                message: "This purchase request cannot be changed after either party confirms completion."
+            });
+        }
         const currentStatus = normalizedStatus(request.status);
         if (!transitions[currentStatus]?.includes(status)) {
             return res.status(409).json({
@@ -561,6 +576,162 @@ export const updateSellerPurchaseRequest = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "This purchase request could not be updated right now."
+        });
+    }
+};
+
+export const confirmPurchaseRequestCompletion = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Purchase request ID is invalid.");
+    }
+
+    try {
+        let request = await PurchaseRequest.findOne({
+            _id: req.params.id,
+            $or: [{ buyer: req.user.id }, { seller: req.user.id }]
+        });
+        if (!request) {
+            return res.status(404).json({
+                success: false,
+                message: "Purchase request not found."
+            });
+        }
+
+        const actorRole = request.seller?.toString() === req.user.id ? "seller" : "buyer";
+        const ownerField = actorRole === "seller" ? "seller" : "buyer";
+        const confirmationField = actorRole === "seller"
+            ? "completionConfirmations.sellerConfirmedAt"
+            : "completionConfirmations.buyerConfirmedAt";
+        const confirmationKey = actorRole === "seller" ? "sellerConfirmedAt" : "buyerConfirmedAt";
+        const confirmations = request.completionConfirmations || {};
+        if (request.status === "completed") {
+            if (confirmations.buyerConfirmedAt && confirmations.sellerConfirmedAt) {
+                return res.status(200).json({
+                    success: true,
+                    message: "This transaction is already confirmed as completed.",
+                    data: serializeEnquiry(request)
+                });
+            }
+            return res.status(409).json({
+                success: false,
+                message: "This request cannot be verified as a completed transaction."
+            });
+        }
+        if (!completionEligibleStatuses.includes(request.status)) {
+            return res.status(409).json({
+                success: false,
+                message: "Both parties can confirm completion only after the seller accepts the request."
+            });
+        }
+
+        const alreadyConfirmed = Boolean(confirmations[confirmationKey]);
+        if (!alreadyConfirmed) {
+            const confirmedAt = new Date();
+            const updatedRequest = await PurchaseRequest.findOneAndUpdate(
+                {
+                    _id: req.params.id,
+                    [ownerField]: req.user.id,
+                    status: { $in: completionEligibleStatuses },
+                    [confirmationField]: null
+                },
+                { $set: { [confirmationField]: confirmedAt } },
+                { new: true, runValidators: true }
+            );
+            if (updatedRequest) {
+                request = updatedRequest;
+            } else {
+                request = await PurchaseRequest.findOne({
+                    _id: req.params.id,
+                    [ownerField]: req.user.id
+                });
+            }
+        }
+
+        if (!request || !request.completionConfirmations?.[confirmationKey]) {
+            return res.status(409).json({
+                success: false,
+                message: "This request changed before your confirmation was saved. Refresh and try again."
+            });
+        }
+
+        const bothConfirmed = Boolean(
+            request.completionConfirmations.buyerConfirmedAt &&
+            request.completionConfirmations.sellerConfirmedAt
+        );
+        if (bothConfirmed && request.status !== "completed") {
+            const completedRequest = await PurchaseRequest.findOneAndUpdate(
+                {
+                    _id: request._id,
+                    status: { $in: completionEligibleStatuses },
+                    "completionConfirmations.buyerConfirmedAt": { $ne: null },
+                    "completionConfirmations.sellerConfirmedAt": { $ne: null }
+                },
+                {
+                    $set: { status: "completed" },
+                    $push: {
+                        statusHistory: {
+                            status: "completed",
+                            actor: req.user.id,
+                            actorRole,
+                            message: "The buyer and seller both confirmed that the transaction was completed."
+                        }
+                    }
+                },
+                { new: true, runValidators: true }
+            );
+            if (completedRequest) {
+                request = completedRequest;
+            } else {
+                request = await PurchaseRequest.findOne({
+                    _id: req.params.id,
+                    [ownerField]: req.user.id
+                });
+            }
+        }
+
+        if (!request) {
+            return res.status(404).json({
+                success: false,
+                message: "Purchase request not found."
+            });
+        }
+        if (bothConfirmed && request.status !== "completed") {
+            return res.status(409).json({
+                success: false,
+                message: "Both confirmations were recorded, but the request could not be marked complete. Refresh and try again."
+            });
+        }
+
+        const otherParty = actorRole === "seller" ? request.buyer : request.seller;
+        const targetPath = actorRole === "seller"
+            ? `/purchase-requests/${request._id}`
+            : `/seller/purchase-requests/${request._id}`;
+        const notificationDelivered = await publishNotifications([{
+            user: otherParty,
+            eventKey: `purchase-request:${request._id}:completion:${actorRole}:${request.completionConfirmations?.[confirmationKey]?.getTime?.() || Date.now()}`,
+            type: "enquiry.updated",
+            title: request.status === "completed"
+                ? "The transaction is confirmed complete"
+                : `${actorRole === "seller" ? "The seller" : "The buyer"} confirmed completion`,
+            message: request.status === "completed"
+                ? "Both parties confirmed the transaction. The buyer can now leave a review."
+                : "Confirm completion after the livestock has been handed over and payment has been handled directly.",
+            targetPath
+        }], "Purchase request completion");
+
+        return res.status(200).json({
+            success: true,
+            message: request.status === "completed"
+                ? "Both parties confirmed the transaction as complete."
+                : "Your confirmation is saved. The transaction will be marked complete after the other party confirms.",
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
+            data: serializeEnquiry(request)
+        });
+    } catch (error) {
+        console.error("Purchase request completion confirmation failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Your completion confirmation could not be saved right now."
         });
     }
 };
@@ -646,6 +817,12 @@ export const replyToEnquiry = async (req, res) => {
         if (!enquiry) {
             return res.status(404).json({ success: false, message: "Enquiry not found." });
         }
+        if (hasCompletionConfirmation(enquiry)) {
+            return res.status(409).json({
+                success: false,
+                message: "This request cannot be reopened after either party confirms completion."
+            });
+        }
         if (!["responded", "accepted"].includes(normalizedStatus(enquiry.status))) {
             return res.status(409).json({
                 success: false,
@@ -697,6 +874,12 @@ export const updateSellerEnquiry = async (req, res) => {
             return res.status(403).json({
                 success: false,
                 message: "You cannot respond to or decide your own enquiry."
+            });
+        }
+        if (hasCompletionConfirmation(enquiry)) {
+            return res.status(409).json({
+                success: false,
+                message: "This enquiry cannot be changed after either party confirms completion."
             });
         }
         const currentStatus = normalizedStatus(enquiry.status);

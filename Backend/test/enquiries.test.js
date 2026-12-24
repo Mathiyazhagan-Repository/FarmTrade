@@ -6,6 +6,7 @@ import PurchaseRequest from "../Models/PurchaseRequest.js";
 import User from "../Models/User.js";
 import {
     cancelEnquiry,
+    confirmPurchaseRequestCompletion,
     createEnquiry,
     getEnquiry,
     getMyEnquiries,
@@ -812,4 +813,217 @@ test("admin review updates do not overwrite buyer and seller enquiry status", as
 
     assert.equal(res.statusCode, 200);
     assert.deepEqual(update, { $set: { reviewStatus: "in_review" } });
+});
+
+test("purchase request completion requires an accepted request", async () => {
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOne", async () => ({
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "pending",
+        completionConfirmations: {}
+    }));
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => {
+        updateCalled = true;
+        return null;
+    });
+
+    const res = response();
+    await confirmPurchaseRequestCompletion({
+        params: { id: enquiryId },
+        user: { id: buyerId, role: "user" }
+    }, res);
+
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /after the seller accepts/i);
+    assert.equal(updateCalled, false);
+});
+
+test("one completion confirmation leaves the request uncompleted", async () => {
+    let request = {
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "accepted",
+        completionConfirmations: { buyerConfirmedAt: null, sellerConfirmedAt: null },
+        statusHistory: []
+    };
+    let notificationOperations;
+    replaceMethod(PurchaseRequest, "findOne", async () => request);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (_filter, update) => {
+        const confirmedAt = update.$set["completionConfirmations.buyerConfirmedAt"];
+        request = {
+            ...request,
+            completionConfirmations: { ...request.completionConfirmations, buyerConfirmedAt: confirmedAt }
+        };
+        return request;
+    });
+    replaceMethod(Notification, "bulkWrite", async (operations) => {
+        notificationOperations = operations;
+        return {};
+    });
+
+    const res = response();
+    await confirmPurchaseRequestCompletion({
+        params: { id: enquiryId },
+        user: { id: buyerId, role: "user" }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.data.status, "accepted");
+    assert.ok(res.body.data.completionConfirmations.buyerConfirmedAt);
+    assert.equal(res.body.data.completionConfirmations.sellerConfirmedAt, null);
+    assert.match(res.body.message, /after the other party confirms/i);
+    assert.equal(notificationOperations[0].updateOne.filter.user, sellerId);
+});
+
+test("both transaction parties must confirm before a request becomes completed", async () => {
+    const buyerConfirmedAt = new Date("2026-12-23T10:00:00.000Z");
+    let request = {
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "accepted",
+        completionConfirmations: { buyerConfirmedAt, sellerConfirmedAt: null },
+        statusHistory: []
+    };
+    let completionUpdate;
+    replaceMethod(PurchaseRequest, "findOne", async () => request);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, update) => {
+        if (update.$set["completionConfirmations.sellerConfirmedAt"]) {
+            request = {
+                ...request,
+                completionConfirmations: {
+                    ...request.completionConfirmations,
+                    sellerConfirmedAt: update.$set["completionConfirmations.sellerConfirmedAt"]
+                }
+            };
+            return request;
+        }
+        completionUpdate = { filter, update };
+        request = {
+            ...request,
+            status: "completed",
+            statusHistory: [...request.statusHistory, update.$push.statusHistory]
+        };
+        return request;
+    });
+    replaceMethod(Notification, "bulkWrite", async () => ({}));
+
+    const res = response();
+    await confirmPurchaseRequestCompletion({
+        params: { id: enquiryId },
+        user: { id: sellerId, role: "seller" }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.data.status, "completed");
+    assert.ok(res.body.data.completionConfirmations.buyerConfirmedAt);
+    assert.ok(res.body.data.completionConfirmations.sellerConfirmedAt);
+    assert.equal(completionUpdate.filter["completionConfirmations.buyerConfirmedAt"].$ne, null);
+    assert.equal(completionUpdate.filter["completionConfirmations.sellerConfirmedAt"].$ne, null);
+    assert.equal(completionUpdate.update.$push.statusHistory.status, "completed");
+    assert.equal(completionUpdate.update.$push.statusHistory.actorRole, "seller");
+});
+
+test("a nonparticipant cannot confirm transaction completion", async () => {
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOne", async () => null);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => {
+        updateCalled = true;
+        return null;
+    });
+
+    const res = response();
+    await confirmPurchaseRequestCompletion({
+        params: { id: enquiryId },
+        user: { id: otherUserId, role: "user" }
+    }, res);
+
+    assert.equal(res.statusCode, 404);
+    assert.equal(updateCalled, false);
+});
+
+test("seller accounts confirming as buyers use their purchase-request buyer ownership", async () => {
+    const accountBuyerId = sellerId;
+    let request = {
+        _id: enquiryId,
+        buyer: accountBuyerId,
+        seller: otherUserId,
+        status: "accepted",
+        completionConfirmations: { buyerConfirmedAt: null, sellerConfirmedAt: null },
+        statusHistory: []
+    };
+    let initialFilter;
+    let confirmationFilter;
+    replaceMethod(PurchaseRequest, "findOne", async (filter) => {
+        initialFilter = filter;
+        return request;
+    });
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, update) => {
+        confirmationFilter = filter;
+        request = {
+            ...request,
+            completionConfirmations: {
+                ...request.completionConfirmations,
+                buyerConfirmedAt: update.$set["completionConfirmations.buyerConfirmedAt"]
+            }
+        };
+        return request;
+    });
+    replaceMethod(Notification, "bulkWrite", async () => ({}));
+
+    const res = response();
+    await confirmPurchaseRequestCompletion({
+        params: { id: enquiryId },
+        user: { id: accountBuyerId, role: "seller" }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(initialFilter, {
+        _id: enquiryId,
+        $or: [{ buyer: accountBuyerId }, { seller: accountBuyerId }]
+    });
+    assert.equal(confirmationFilter.buyer, accountBuyerId);
+    assert.equal(confirmationFilter.seller, undefined);
+    assert.ok(res.body.data.completionConfirmations.buyerConfirmedAt);
+});
+
+test("a completion confirmation prevents reopening or changing the purchase request", async () => {
+    const request = {
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "accepted",
+        completionConfirmations: {
+            buyerConfirmedAt: new Date(),
+            sellerConfirmedAt: null
+        }
+    };
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOne", async () => request);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => {
+        updateCalled = true;
+        return null;
+    });
+
+    const sellerUpdate = response();
+    await updateSellerPurchaseRequest({
+        params: { id: enquiryId },
+        body: { status: "closed" },
+        user: { id: sellerId, role: "seller" }
+    }, sellerUpdate);
+    assert.equal(sellerUpdate.statusCode, 409);
+    assert.match(sellerUpdate.body.message, /after either party confirms/i);
+
+    const buyerFollowUp = response();
+    await replyToEnquiry({
+        params: { id: enquiryId },
+        body: { message: "Please reopen this request for another question." },
+        user: { id: buyerId, role: "user" }
+    }, buyerFollowUp);
+    assert.equal(buyerFollowUp.statusCode, 409);
+    assert.match(buyerFollowUp.body.message, /cannot be reopened/i);
+    assert.equal(updateCalled, false);
 });

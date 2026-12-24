@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Bell, CheckCheck, Heart, MessageCircle, Package, Sprout, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Bell, CheckCheck, Heart, MessageCircle, Package, Sprout, Star, Trash2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { EmptyState, ErrorState } from '../../Components/UI/Feedback'
 import {
@@ -13,6 +13,7 @@ import formatNotificationTime from '../../Utils/notifications'
 const notificationIcon = (type) => {
   if (type === 'message.received') return MessageCircle
   if (type === 'listing.review') return Sprout
+  if (type === 'review.received') return Star
   if (type === 'favorite.unavailable') return Heart
   if (type?.startsWith('enquiry.')) return Package
   return Bell
