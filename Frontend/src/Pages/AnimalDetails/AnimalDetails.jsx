@@ -5,6 +5,7 @@ import api from '../../Services/api'
 import { createPurchaseRequest } from '../../Services/purchaseRequests'
 import { getSession } from '../../Services/authSession'
 import ContactInquiryForm from '../../Components/Marketplace/ContactInquiryForm'
+import ListingReviews from '../../Components/Marketplace/ListingReviews'
 import ListingCard from '../../Components/ListingCard/ListingCard'
 import Button from '../../Components/UI/Button'
 import FormField from '../../Components/UI/FormField'
@@ -337,6 +338,8 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           <p className="details-disclaimer">Listing information is provided by the listing owner. Confirm animal details directly before making a decision.</p>
         </article>
       </div>
+
+      {seller && <ListingReviews key={animal._id} animalId={animal._id} />}
 
       <section className="similar-listings-section" aria-labelledby="similar-listings-heading">
         <div className="section-heading">

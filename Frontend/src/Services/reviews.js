@@ -16,6 +16,10 @@ export const getSellerReviews = (sellerId, params = {}) => (
   api.get(`/api/reviews/sellers/${sellerId}`, { params })
 )
 
+export const getAnimalReviews = (animalId, params = {}) => (
+  api.get(`/api/reviews/animals/${animalId}`, { params })
+)
+
 export const getMyReviews = (params = {}) => api.get('/api/reviews/my', { params })
 
 export const updateReview = (id, data) => api.put(`/api/reviews/${id}`, data)

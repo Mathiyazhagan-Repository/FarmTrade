@@ -3,6 +3,7 @@ import Animal from "../Models/Animal.js";
 import ContactInquiry from "../Models/ContactInquiry.js";
 import ListingReport from "../Models/ListingReport.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
+import SupportRequest from "../Models/SupportRequest.js";
 import User from "../Models/User.js";
 import { createEnquiry } from "./enquiryController.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
@@ -179,10 +180,12 @@ export const getMarketplaceInboxNotifications = async (_req, res) => {
                 { reviewStatus: { $exists: false }, status: { $in: pendingStatuses } }
             ]
         };
-        const [inquiryCount, purchaseRequestCount, reportCount, inquiries, purchaseRequests, reports] = await Promise.all([
+        const supportPendingFilter = { status: { $in: ["open", "in_review"] } };
+        const [inquiryCount, purchaseRequestCount, reportCount, supportRequestCount, inquiries, purchaseRequests, reports, supportRequests] = await Promise.all([
             ContactInquiry.countDocuments(pendingFilter),
             PurchaseRequest.countDocuments(purchaseReviewFilter),
             ListingReport.countDocuments(pendingFilter),
+            SupportRequest.countDocuments(supportPendingFilter),
             ContactInquiry.find(pendingFilter)
                 .select("type name status createdAt")
                 .populate("animal", "title")
@@ -200,6 +203,12 @@ export const getMarketplaceInboxNotifications = async (_req, res) => {
                 .select("reason status createdAt")
                 .populate("reporter", "name")
                 .populate("animal", "title")
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .lean(),
+            SupportRequest.find(supportPendingFilter)
+                .select("subject status createdAt")
+                .populate("user", "name")
                 .sort({ createdAt: -1 })
                 .limit(5)
                 .lean()
@@ -228,6 +237,14 @@ export const getMarketplaceInboxNotifications = async (_req, res) => {
                 title: item.animal?.title || "Livestock listing",
                 from: item.reporter?.name || "Buyer",
                 createdAt: item.createdAt
+            })),
+            ...supportRequests.map((item) => ({
+                id: item._id,
+                type: "support",
+                label: "Support request",
+                title: item.subject,
+                from: item.user?.name || "FarmTrade user",
+                createdAt: item.createdAt
             }))
         ]
             .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))
@@ -236,11 +253,12 @@ export const getMarketplaceInboxNotifications = async (_req, res) => {
         return res.status(200).json({
             success: true,
             data: {
-                total: inquiryCount + purchaseRequestCount + reportCount,
+                total: inquiryCount + purchaseRequestCount + reportCount + supportRequestCount,
                 counts: {
                     inquiries: inquiryCount,
                     purchaseRequests: purchaseRequestCount,
-                    reports: reportCount
+                    reports: reportCount,
+                    supportRequests: supportRequestCount
                 },
                 recent
             }

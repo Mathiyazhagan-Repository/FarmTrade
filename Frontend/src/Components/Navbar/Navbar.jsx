@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Bell,
+  CircleHelp,
   Heart,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   MessageCircle,
@@ -34,6 +36,8 @@ const buyerLinks = [
   { label: 'Purchase requests', to: '/purchase-requests', Icon: Package },
   { label: 'Notifications', to: '/notifications', Icon: Bell, notification: true },
   { label: 'My reviews', to: '/my-reviews', Icon: Star },
+  { label: 'Help center', to: '/help', Icon: CircleHelp },
+  { label: 'My support requests', to: '/support/requests', Icon: LifeBuoy },
   { label: 'Change password', to: '/account/security', Icon: Settings },
   { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
   { label: 'Cart', Icon: ShoppingBag, soon: true },
@@ -45,6 +49,8 @@ const sellerLinks = [
   { label: 'Buyer enquiries', to: '/seller/enquiries', Icon: MessageCircle },
   { label: 'Notifications', to: '/notifications', Icon: Bell, notification: true },
   { label: 'My reviews', to: '/my-reviews', Icon: Star },
+  { label: 'Help center', to: '/help', Icon: CircleHelp },
+  { label: 'My support requests', to: '/support/requests', Icon: LifeBuoy },
   { label: 'My listings', Icon: Store, soon: true },
   { label: 'Add livestock', Icon: Package, soon: true },
   { label: 'Orders', Icon: ShoppingBag, soon: true },
@@ -368,6 +374,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
           <Link className="primary-nav-link" to="/#categories">Categories</Link>
           <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/about">About</NavLink>
           <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/contact">Contact</NavLink>
+          <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/help">Help center</NavLink>
         </nav>
 
         <div className={`header-actions${isAccountRole && token ? ' has-account-notifications' : ''}`}>
@@ -399,7 +406,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
                           <Link
                             className="admin-notification-item"
                             key={`${notification.type}-${notification.id}`}
-                            to="/admin/inbox"
+                            to={notification.type === 'support' ? '/admin/inbox?tab=supportRequests' : '/admin/inbox'}
                             onClick={() => { if (notificationsRef.current) notificationsRef.current.open = false }}
                           >
                             <span className="admin-notification-item-icon"><Bell size={16} aria-hidden="true" /></span>

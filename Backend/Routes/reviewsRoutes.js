@@ -1,6 +1,7 @@
 import express from "express";
 import {
     deleteReview,
+    getAnimalReviews,
     getMyReviews,
     getSellerReviews,
     updateReview
@@ -9,6 +10,7 @@ import { authorize, protect } from "../Middlware/authMiddleware.js";
 
 const router = express.Router();
 
+router.get("/animals/:animalId", getAnimalReviews);
 router.get("/sellers/:sellerId", getSellerReviews);
 router.get("/my", protect, authorize("user", "seller"), getMyReviews);
 router.put("/:id", protect, authorize("user", "seller"), updateReview);

@@ -78,10 +78,21 @@ Purchase requests are not completed when a seller accepts them. After arranging 
 - `GET /api/purchase-requests/:id/review` returns review eligibility and the buyer's review for an owned request.
 - `POST /api/purchase-requests/:id/review` submits one 1–5 star review with 10–1,500 characters of text, only after both parties have confirmed completion.
 - `GET /api/reviews/sellers/:sellerId` returns public reviews and the seller's average rating and review count.
+- `GET /api/reviews/animals/:animalId` returns public verified-transaction reviews and the average rating for one livestock listing.
 - `GET /api/reviews/my` returns the signed-in buyer's reviews.
 - `PUT /api/reviews/:id` and `DELETE /api/reviews/:id` edit or delete only the signed-in buyer's review.
 
 The review collection has a unique index on `purchaseRequest` to prevent duplicate feedback, including concurrent submissions. Seller ratings are calculated from these verified transaction reviews; listing approval reviews are a separate admin workflow. Provision the review indexes during deployment if automatic Mongoose index creation is disabled.
+
+## Help center and customer support
+
+- `GET /api/support/faqs` returns the searchable help topics. Optional `q` and `category` query parameters filter the results.
+- `POST /api/support/requests` creates a private support request for an authenticated buyer or active seller. Send `subject`, `category`, and `description` as JSON.
+- `GET /api/support/requests/my` returns only the signed-in user's requests; it accepts `page` and `limit` (maximum 50).
+- `GET /api/support/requests/:id` returns a request only when it belongs to the signed-in user.
+- `GET /api/support/admin/requests`, `PATCH /api/support/admin/requests/:id/status`, and `POST /api/support/admin/requests/:id/responses` are restricted to administrators and power the support section in the marketplace inbox.
+
+Support statuses are `open`, `in_review`, `answered`, `resolved`, and `closed`. An administrator response marks the request as `answered`; the owner can read it from the request details page. The admin inbox badge includes open support requests. File attachments and live chat are not supported. The existing public contact form remains separate from private, account-owned support requests. Provision the support request indexes during deployment if automatic Mongoose index creation is disabled.
 
 ## Buyer and seller notifications
 

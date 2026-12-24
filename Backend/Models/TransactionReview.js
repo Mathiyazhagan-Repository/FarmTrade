@@ -52,6 +52,7 @@ transactionReviewSchema.index(
     { unique: true, name: "one_review_per_purchase_request" }
 );
 transactionReviewSchema.index({ seller: 1, createdAt: -1, _id: -1 });
+transactionReviewSchema.index({ animal: 1, createdAt: -1, _id: -1 });
 transactionReviewSchema.index({ buyer: 1, createdAt: -1, _id: -1 });
 
 export default mongoose.model("TransactionReview", transactionReviewSchema);

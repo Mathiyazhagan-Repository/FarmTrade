@@ -55,6 +55,14 @@ const legacySellerPurchaseRequestTransitions = {
   accepted: ['closed'],
 }
 
+const reviewRatingLabels = {
+  1: 'Poor',
+  2: 'Needs improvement',
+  3: 'Fair',
+  4: 'Good',
+  5: 'Excellent',
+}
+
 const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const { id } = useParams()
   const isSeller = mode === 'seller'
@@ -80,7 +88,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const [confirmingCompletion, setConfirmingCompletion] = useState(false)
   const [reviewData, setReviewData] = useState(null)
   const [reviewError, setReviewError] = useState('')
-  const [reviewRating, setReviewRating] = useState('5')
+  const [reviewRating, setReviewRating] = useState('')
   const [reviewText, setReviewText] = useState('')
   const [savingReview, setSavingReview] = useState(false)
   const dismissToast = useCallback(() => setToast(null), [])
@@ -158,6 +166,29 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const history = enquiry?.statusHistory?.length
     ? enquiry.statusHistory
     : enquiry ? [{ status: enquiry.status, actorRole: 'buyer', message: '', createdAt: enquiry.createdAt }] : []
+  const isCompletedPurchase = isPurchaseRequest && viewer === 'buyer' && enquiry?.status === 'completed'
+  const completionDate = [...history].reverse().find((entry) => entry.status === 'completed')?.createdAt
+    || enquiry?.updatedAt
+    || enquiry?.createdAt
+  const timelineEntries = history.map((entry, index) => (
+    <li key={`${entry.status}-${entry.createdAt || index}`}>
+      <span className={`enquiry-timeline-dot enquiry-status-${entry.status}`} aria-hidden="true">
+        {index === history.length - 1 && <Check size={13} />}
+      </span>
+      <div>
+        <div className="enquiry-timeline-event">
+          <strong>
+            {entry.actorRole === 'buyer' && entry.status === 'pending' && entry.message
+              ? 'Buyer follow-up'
+              : enquiryStatusLabels[entry.status] || 'Updated'}
+          </strong>
+          <time dateTime={entry.createdAt}>{formatEnquiryDate(entry.createdAt, true)}</time>
+        </div>
+        <p>{entry.actorRole === 'seller' ? 'Seller update' : 'Buyer update'}</p>
+        {entry.message && <blockquote>{entry.message}</blockquote>}
+      </div>
+    </li>
+  ))
 
   const updateSellerStatus = async (status, event) => {
     event?.preventDefault()
@@ -322,14 +353,10 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
       title: 'This request is marked confirmed',
       message: 'FarmTrade has not processed or verified a payment. Keep the seller’s confirmation and pickup details for your records.',
     },
-    completed: {
-      title: 'Both parties confirmed completion',
-      message: 'You and the seller confirmed the livestock handover and payment happened directly. FarmTrade did not process or verify payment.',
-    },
   }[enquiry.status]
 
   return (
-    <div className="page-shell enquiry-detail-page">
+    <div className={`page-shell enquiry-detail-page${isCompletedPurchase ? ' is-completed-purchase' : ''}`}>
       <Link to={backPath} className="enquiry-back-link"><ArrowLeft size={16} aria-hidden="true" /> Back to enquiries</Link>
       {actionError && <p className="form-error enquiry-notice" role="alert">{actionError}</p>}
       {isPurchaseRequest && legacyPurchaseApi && (
@@ -343,7 +370,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
           <p className="section-kicker">{viewer === 'seller'
             ? isPurchaseRequest ? 'Purchase request from buyer' : 'Buyer enquiry'
             : isPurchaseRequest ? 'Purchase request' : 'Your enquiry'}</p>
-          <h1>{animal?.title || 'Listing unavailable'}</h1>
+          <h1>{animal?.title || (isPurchaseRequest ? 'Purchase request' : 'Listing unavailable')}</h1>
           <p>{isPurchaseRequest ? 'Requested' : 'Sent'} {formatEnquiryDate(enquiry.createdAt, true)}</p>
           {isPurchaseRequest && (
             <p className="enquiry-detail-reference">
@@ -355,6 +382,108 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
           {enquiryStatusLabels[enquiry.status] || 'Updated'}
         </span>
       </header>
+
+      {isCompletedPurchase && (
+        <section className="purchase-completed-banner" aria-labelledby="purchase-completed-heading">
+          <span className="purchase-completed-icon" aria-hidden="true"><Check size={21} /></span>
+          <div className="purchase-completed-copy">
+            <p className="section-kicker">Transaction complete</p>
+            <h2 id="purchase-completed-heading">Both you and the seller confirmed completion</h2>
+            <p>The livestock handover and payment were confirmed directly. FarmTrade did not process or verify payment.</p>
+          </div>
+          <p className="purchase-completed-date">Completed {formatEnquiryDate(completionDate, true)}</p>
+        </section>
+      )}
+
+      {isCompletedPurchase && !legacyPurchaseApi && (
+        <section className="transaction-review-panel" aria-labelledby="transaction-review-heading">
+          <div className="transaction-review-heading">
+            <span className="transaction-review-icon" aria-hidden="true"><Star size={20} /></span>
+            <div>
+              <p className="section-kicker">{reviewData?.review ? 'Your feedback' : 'Help other buyers'}</p>
+              <h2 id="transaction-review-heading">
+                {reviewData?.review ? 'Your review is published' : 'Share your experience'}
+              </h2>
+            </div>
+          </div>
+          {reviewError && <p className="form-error" role="alert">{reviewError}</p>}
+          {reviewData?.review ? (
+            <div className="transaction-review-saved">
+              <p className="transaction-review-saved-rating">
+                {Array.from({ length: 5 }, (_, index) => (
+                  <Star
+                    key={index}
+                    size={18}
+                    fill={index < reviewData.review.rating ? 'currentColor' : 'none'}
+                    aria-hidden="true"
+                  />
+                ))}
+                <span>{reviewData.review.rating} out of 5</span>
+              </p>
+              <blockquote>{reviewData.review.text}</blockquote>
+              <Link to="/my-reviews" className="text-link">Edit or remove your review</Link>
+            </div>
+          ) : reviewData?.eligible ? (
+            <form className="transaction-review-form" onSubmit={submitReview}>
+              <p className="transaction-review-intro">Your feedback helps other buyers know what to expect.</p>
+              <fieldset className="transaction-review-rating">
+                <legend>Your rating</legend>
+                <div className="transaction-review-stars">
+                  {[1, 2, 3, 4, 5].map((rating) => (
+                    <label
+                      className={`transaction-review-star${Number(reviewRating) >= rating ? ' is-filled' : ''}`}
+                      key={rating}
+                    >
+                      <input
+                        type="radio"
+                        name="transaction-review-rating"
+                        value={rating}
+                        checked={reviewRating === String(rating)}
+                        onChange={(event) => setReviewRating(event.target.value)}
+                        required={rating === 1}
+                        aria-label={`${rating} ${rating === 1 ? 'star' : 'stars'}, ${reviewRatingLabels[rating]}`}
+                      />
+                      <span className="transaction-review-star-icon">
+                        <Star size={24} fill={Number(reviewRating) >= rating ? 'currentColor' : 'none'} aria-hidden="true" />
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="transaction-review-rating-label" aria-live="polite">
+                  {reviewRating
+                    ? `${reviewRating} ${reviewRating === '1' ? 'star' : 'stars'}, ${reviewRatingLabels[reviewRating]}`
+                    : 'Choose a rating from 1 to 5 stars'}
+                </p>
+              </fieldset>
+              <label htmlFor="transaction-review-text">Your review</label>
+              <textarea
+                id="transaction-review-text"
+                name="review"
+                className="form-control"
+                rows="4"
+                minLength={10}
+                maxLength={1500}
+                required
+                value={reviewText}
+                onChange={(event) => setReviewText(event.target.value)}
+                placeholder="What should other buyers know about your experience?…"
+              />
+              <div className="transaction-review-form-footer">
+                <small>{reviewText.trim().length} of 1,500 characters. Minimum 10.</small>
+                <Button type="submit" disabled={savingReview}>
+                  <Star size={16} aria-hidden="true" /> {savingReview ? 'Publishing…' : 'Publish review'}
+                </Button>
+              </div>
+            </form>
+          ) : reviewData ? (
+            <p className="transaction-review-loading" role="status">
+              You can review this request after both parties confirm completion.
+            </p>
+          ) : reviewError ? null : (
+            <p className="transaction-review-loading" role="status">Checking whether you can review this request…</p>
+          )}
+        </section>
+      )}
 
       <div className="enquiry-detail-layout">
         <main className="enquiry-detail-main">
@@ -377,7 +506,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
             </section>
           )}
 
-          {isPurchaseRequest && viewer === 'buyer' && buyerStatusGuidance && (
+          {isPurchaseRequest && viewer === 'buyer' && buyerStatusGuidance && !isCompletedPurchase && (
             <section className="purchase-history-status-note" role="note">
               <span className="purchase-history-status-note-icon" aria-hidden="true">
                 <ShieldCheck size={18} />
@@ -464,66 +593,6 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
             </section>
           )}
 
-          {isPurchaseRequest && !legacyPurchaseApi && viewer === 'buyer' && enquiry.status === 'completed' && (
-            <section className="transaction-review-panel" aria-labelledby="transaction-review-heading">
-              <div className="transaction-review-heading">
-                <span className="transaction-review-icon"><Star size={19} aria-hidden="true" /></span>
-                <div>
-                  <p className="section-kicker">Verified transaction</p>
-                  <h2 id="transaction-review-heading">Review your experience</h2>
-                </div>
-              </div>
-              {reviewError && <p className="form-error" role="alert">{reviewError}</p>}
-              {reviewData?.review ? (
-                <div className="transaction-review-saved">
-                  <p>You rated this transaction {reviewData.review.rating} out of 5 stars.</p>
-                  <blockquote>{reviewData.review.text}</blockquote>
-                  <Link to="/my-reviews" className="text-link">Edit or remove your review</Link>
-                </div>
-              ) : reviewData?.eligible ? (
-                <form className="transaction-review-form" onSubmit={submitReview}>
-                  <label htmlFor="transaction-review-rating">Your rating</label>
-                  <select
-                    id="transaction-review-rating"
-                    className="form-control"
-                    value={reviewRating}
-                    onChange={(event) => setReviewRating(event.target.value)}
-                  >
-                    <option value="5">5 stars — Excellent</option>
-                    <option value="4">4 stars — Good</option>
-                    <option value="3">3 stars — Fair</option>
-                    <option value="2">2 stars — Needs improvement</option>
-                    <option value="1">1 star — Poor</option>
-                  </select>
-                  <label htmlFor="transaction-review-text">Your review</label>
-                  <textarea
-                    id="transaction-review-text"
-                    className="form-control"
-                    rows="4"
-                    minLength={10}
-                    maxLength={1500}
-                    required
-                    value={reviewText}
-                    onChange={(event) => setReviewText(event.target.value)}
-                    placeholder="Share what went well or what could have been better."
-                  />
-                  <div className="transaction-review-form-footer">
-                    <small>{reviewText.trim().length}/1,500 characters (at least 10)</small>
-                    <Button type="submit" disabled={savingReview || reviewText.trim().length < 10}>
-                      <Star size={16} aria-hidden="true" /> {savingReview ? 'Publishing…' : 'Publish review'}
-                    </Button>
-                  </div>
-                </form>
-              ) : reviewData ? (
-                <p className="transaction-review-loading" role="status">
-                  A review is unavailable because this request does not have both completion confirmations.
-                </p>
-              ) : reviewError ? null : (
-                <p className="transaction-review-loading" role="status">Checking review eligibility…</p>
-              )}
-            </section>
-          )}
-
           {isSeller && viewer === 'seller' && enquiry.buyer && (
             <section className="enquiry-buyer-contact" aria-labelledby="enquiry-buyer-contact-heading">
               <p className="section-kicker">Buyer contact</p>
@@ -565,36 +634,32 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
             </form>
           )}
 
-          <section className="enquiry-timeline" aria-labelledby="enquiry-timeline-heading">
-            <div className="enquiry-timeline-heading">
-              <div>
-                <p className="section-kicker">{isPurchaseRequest ? 'Request timeline' : 'The conversation'}</p>
-                <h2 id="enquiry-timeline-heading">{isPurchaseRequest ? 'Request history' : 'Conversation history'}</h2>
+          {isCompletedPurchase ? (
+            <details className="enquiry-timeline enquiry-timeline-disclosure">
+              <summary>
+                <span>
+                  <span className="section-kicker">Request history</span>
+                  <strong>View all updates</strong>
+                </span>
+                <span className="enquiry-timeline-disclosure-count">
+                  {history.length} {history.length === 1 ? 'update' : 'updates'}
+                  <span>Updated {formatEnquiryDate(enquiry.updatedAt || enquiry.createdAt, true)}</span>
+                </span>
+              </summary>
+              <ol>{timelineEntries}</ol>
+            </details>
+          ) : (
+            <section className="enquiry-timeline" aria-labelledby="enquiry-timeline-heading">
+              <div className="enquiry-timeline-heading">
+                <div>
+                  <p className="section-kicker">{isPurchaseRequest ? 'Request timeline' : 'The conversation'}</p>
+                  <h2 id="enquiry-timeline-heading">{isPurchaseRequest ? 'Request history' : 'Conversation history'}</h2>
+                </div>
+                <span><Clock3 size={15} aria-hidden="true" /> Updated {formatEnquiryDate(enquiry.updatedAt || enquiry.createdAt, true)}</span>
               </div>
-              <span><Clock3 size={15} aria-hidden="true" /> Updated {formatEnquiryDate(enquiry.updatedAt || enquiry.createdAt, true)}</span>
-            </div>
-            <ol>
-              {history.map((entry, index) => (
-                <li key={`${entry.status}-${entry.createdAt || index}`}>
-                  <span className={`enquiry-timeline-dot enquiry-status-${entry.status}`} aria-hidden="true">
-                    {index === history.length - 1 && <Check size={13} />}
-                  </span>
-                  <div>
-                    <div className="enquiry-timeline-event">
-                      <strong>
-                        {entry.actorRole === 'buyer' && entry.status === 'pending' && entry.message
-                          ? 'Buyer follow-up'
-                          : enquiryStatusLabels[entry.status] || 'Updated'}
-                      </strong>
-                      <time dateTime={entry.createdAt}>{formatEnquiryDate(entry.createdAt, true)}</time>
-                    </div>
-                    <p>{entry.actorRole === 'seller' ? 'Seller update' : 'Buyer update'}</p>
-                    {entry.message && <blockquote>{entry.message}</blockquote>}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
+              <ol>{timelineEntries}</ol>
+            </section>
+          )}
 
           {canSellerUpdate && (
             <section className="enquiry-seller-actions" aria-labelledby="enquiry-seller-actions-heading">
@@ -668,7 +733,12 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
             : <div className="enquiry-listing-placeholder" role="img" aria-label="Listing photo unavailable" />}
           <div className="enquiry-listing-summary-content">
             <p className="section-kicker">{isPurchaseRequest ? 'Listing details' : 'Listing'}</p>
-            <h2>{animal?.title || 'This listing is no longer available'}</h2>
+            <h2>{animal?.title || 'Listing no longer available'}</h2>
+            {!animal && isPurchaseRequest && (
+              <p className="purchase-request-listing-unavailable">
+                The listing details are unavailable, but your request and conversation are still saved.
+              </p>
+            )}
             {animal && (
               <>
                 <p className="enquiry-listing-price">
@@ -687,7 +757,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
                     Pickup: {animal.pickupLocation}
                   </p>
                 )}
-                {isPurchaseRequest && (
+                {isPurchaseRequest && !isCompletedPurchase && (
                   <p className="purchase-request-disclaimer">
                     This request is not a confirmed sale. FarmTrade has not processed a payment. Confirm the final amount and pickup directly with the seller.
                   </p>

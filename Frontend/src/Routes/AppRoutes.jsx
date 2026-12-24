@@ -43,6 +43,9 @@ import EnquiryDetails from '../Pages/Enquiries/EnquiryDetails'
 import Messages from '../Pages/Messages/Messages'
 import Notifications from '../Pages/Notifications/Notifications'
 import MyReviews from '../Pages/MyReviews/MyReviews'
+import ContactSupport from '../Pages/Support/ContactSupport'
+import MySupportRequests from '../Pages/Support/MySupportRequests'
+import SupportRequestDetails from '../Pages/Support/SupportRequestDetails'
 
 const AppRoutes = ({
   favorites,
@@ -64,7 +67,23 @@ const AppRoutes = ({
         <Route path="/sellers/:id" element={<SellerProfile favorites={favorites} onToggleFavorite={onToggleFavorite} />} />
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
+        <Route path="/help" element={<FAQ />} />
         <Route path="/faq" element={<FAQ />} />
+        <Route path="/support" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <ContactSupport />
+          </ProtectedRoute>
+        } />
+        <Route path="/support/requests" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <MySupportRequests />
+          </ProtectedRoute>
+        } />
+        <Route path="/support/requests/:id" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <SupportRequestDetails />
+          </ProtectedRoute>
+        } />
         <Route path="/list-animal"
           element={
             <ProtectedRoute allowedRoles={['admin']}>

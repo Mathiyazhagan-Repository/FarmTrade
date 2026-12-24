@@ -205,6 +205,56 @@ export const getSellerReviews = async (req, res) => {
     }
 };
 
+export const getAnimalReviews = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.animalId)) {
+        return sendError(res, 400, "Animal ID is invalid.");
+    }
+    const pagination = getPagination(req.query);
+    if (pagination.error) return sendError(res, 400, pagination.error);
+
+    try {
+        const animalId = new mongoose.Types.ObjectId(req.params.animalId);
+        const filter = { animal: animalId };
+        const [reviews, total, summaries] = await Promise.all([
+            TransactionReview.find(filter)
+                .populate("seller", "name sellerApplication.businessName")
+                .populate("animal", "title")
+                .sort({ createdAt: -1, _id: -1 })
+                .skip((pagination.page - 1) * pagination.limit)
+                .limit(pagination.limit)
+                .lean(),
+            TransactionReview.countDocuments(filter),
+            TransactionReview.aggregate([
+                { $match: filter },
+                {
+                    $group: {
+                        _id: null,
+                        averageRating: { $avg: "$rating" }
+                    }
+                }
+            ])
+        ]);
+        const averageRating = summaries[0]?.averageRating;
+        return res.status(200).json({
+            success: true,
+            data: {
+                reviews: reviews.map(serializeReview),
+                averageRating: averageRating == null
+                    ? null
+                    : Math.round(averageRating * 10) / 10,
+                reviewCount: total,
+                page: pagination.page,
+                limit: pagination.limit,
+                total,
+                pages: Math.ceil(total / pagination.limit)
+            }
+        });
+    } catch (error) {
+        console.error("Livestock reviews could not be loaded:", error);
+        return sendError(res, 500, "Reviews for this livestock could not be loaded right now.");
+    }
+};
+
 export const getMyReviews = async (req, res) => {
     const pagination = getPagination(req.query);
     if (pagination.error) return sendError(res, 400, pagination.error);

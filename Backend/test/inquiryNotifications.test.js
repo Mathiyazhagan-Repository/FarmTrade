@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 import ContactInquiry from "../Models/ContactInquiry.js";
 import ListingReport from "../Models/ListingReport.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
+import SupportRequest from "../Models/SupportRequest.js";
 import { getMarketplaceInboxNotifications } from "../Controllers/inquiryController.js";
 
 const restoreMethods = [];
@@ -44,7 +45,7 @@ test("admin inbox notifications count open requests and return the five most rec
     const countFilters = [];
     const date = (day) => new Date(`2025-01-0${day}T00:00:00.000Z`);
 
-    for (const model of [ContactInquiry, PurchaseRequest, ListingReport]) {
+    for (const model of [ContactInquiry, PurchaseRequest, ListingReport, SupportRequest]) {
         replaceMethod(model, "countDocuments", async (filter) => {
             countFilters.push(filter);
             return countFilters.length;
@@ -62,6 +63,9 @@ test("admin inbox notifications count open requests and return the five most rec
         { _id: "report-1", reason: "duplicate", createdAt: date(5), reporter: { name: "Reporter" }, animal: { title: "Cow" } },
         { _id: "report-2", reason: "sold", createdAt: date(1), reporter: { name: "Reporter" }, animal: { title: "Hen" } }
     ]));
+    replaceMethod(SupportRequest, "find", () => query([
+        { _id: "support-1", subject: "Account access", createdAt: date(4), user: { name: "Buyer" } }
+    ]));
 
     const res = response();
     await getMarketplaceInboxNotifications({}, res);
@@ -75,14 +79,15 @@ test("admin inbox notifications count open requests and return the five most rec
         ]
     });
     assert.deepEqual(countFilters[2], { status: { $in: ["new", "in_review"] } });
-    assert.deepEqual(res.body.data.counts, { inquiries: 1, purchaseRequests: 2, reports: 3 });
-    assert.equal(res.body.data.total, 6);
+    assert.deepEqual(countFilters[3], { status: { $in: ["open", "in_review"] } });
+    assert.deepEqual(res.body.data.counts, { inquiries: 1, purchaseRequests: 2, reports: 3, supportRequests: 4 });
+    assert.equal(res.body.data.total, 10);
     assert.equal(res.body.data.recent.length, 5);
     assert.deepEqual(res.body.data.recent.map(({ id, type, title }) => ({ id, type, title })), [
         { id: "purchase-1", type: "purchase", title: "Young goat" },
         { id: "inquiry-1", type: "inquiry", title: "Dairy cow" },
         { id: "report-1", type: "report", title: "Cow" },
-        { id: "purchase-2", type: "purchase", title: "Sheep" },
-        { id: "inquiry-2", type: "inquiry", title: "Hen" }
+        { id: "support-1", type: "support", title: "Account access" },
+        { id: "purchase-2", type: "purchase", title: "Sheep" }
     ]);
 });

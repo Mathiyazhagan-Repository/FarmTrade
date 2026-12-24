@@ -18,7 +18,9 @@ const Footer = ({ isHome = false }) => (
       </div>
       <div className="footer-section">
         <h2>Contact</h2>
-        <p>Send a message to the FarmTrade review team.</p>
+        <p>Get answers or send a private request to FarmTrade support.</p>
+        <Link to="/help">Help center</Link>
+        <Link to="/support">Contact support</Link>
         <Link to="/contact">Contact FarmTrade</Link>
       </div>
       <div className="footer-links">
@@ -26,7 +28,7 @@ const Footer = ({ isHome = false }) => (
         <Link to="/">Home</Link>
         <Link to="/browse">Browse livestock</Link>
         <Link to="/sellers">Meet the sellers</Link>
-        <Link to="/faq">Frequently asked questions</Link>
+        <Link to="/help">Help center</Link>
         <Link to="/register">Create an account</Link>
       </div>
     </div>

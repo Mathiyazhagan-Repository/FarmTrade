@@ -12046,6 +12046,80 @@ h2,
   line-height: 1.65;
 }
 
+.farmtrade-theme .listing-reviews-section {
+  margin: 62px 0;
+}
+
+.farmtrade-theme .listing-reviews-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 15px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .listing-reviews-heading h2 {
+  margin: 0;
+  font-size: clamp(25px, 3vw, 34px);
+}
+
+.farmtrade-theme .listing-reviews-summary {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.farmtrade-theme .listing-reviews-summary strong {
+  color: var(--color-ink);
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.farmtrade-theme .listing-reviews-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #9a711c;
+}
+
+.farmtrade-theme .listing-reviews-list {
+  border-top: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .listing-review-card {
+  padding: 20px 4px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .listing-review-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.farmtrade-theme .listing-review-card-heading > strong {
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+.farmtrade-theme .listing-review-card blockquote {
+  max-width: 780px;
+  margin: 13px 0 10px;
+  color: var(--color-ink);
+  line-height: 1.65;
+}
+
+.farmtrade-theme .listing-review-card time,
+.farmtrade-theme .listing-reviews-loading {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
 @keyframes transaction-review-arrive {
   from {
     opacity: 0;
@@ -12065,6 +12139,10 @@ h2,
 
   .farmtrade-theme .my-reviews-header,
   .farmtrade-theme .seller-reviews-heading {
+    align-items: flex-start;
+  }
+
+  .farmtrade-theme .listing-reviews-heading {
     align-items: flex-start;
   }
 
@@ -12108,5 +12186,1693 @@ h2,
   .farmtrade-theme .transaction-review-panel,
   .farmtrade-theme .my-reviews-header {
     animation: none;
+  }
+}
+
+.farmtrade-theme .enquiry-detail-page.is-completed-purchase .enquiry-detail-header {
+  align-items: flex-start;
+  margin-bottom: 14px;
+  padding: 23px 26px;
+  border-color: #dce5d9;
+  background: #fffefa;
+  box-shadow: var(--shadow-card);
+  animation: none;
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-detail-header > div {
+  min-width: 0;
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-detail-header .section-kicker {
+  color: var(--color-leaf);
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-detail-header h1 {
+  margin-bottom: 8px;
+  color: var(--color-ink);
+  font-size: clamp(28px, 3vw, 36px);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-detail-header p {
+  color: var(--color-muted);
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-detail-reference {
+  color: var(--color-muted);
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-detail-reference span {
+  border-color: #dce5d9;
+  background: #f6f8f3;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.farmtrade-theme .purchase-completed-banner {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 20px 24px;
+  border: 1px solid #cbdcc9;
+  border-radius: 16px;
+  background: #edf4e9;
+}
+
+.farmtrade-theme .purchase-completed-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d9e9d2;
+  color: #24533d;
+}
+
+.farmtrade-theme .purchase-completed-copy {
+  min-width: 0;
+}
+
+.farmtrade-theme .purchase-completed-copy .section-kicker {
+  margin: 0 0 3px;
+  color: #426944;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .purchase-completed-copy h2 {
+  margin: 0;
+  color: #243b2b;
+  font-size: clamp(18px, 2vw, 21px);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.farmtrade-theme .purchase-completed-copy > p:last-child {
+  max-width: 670px;
+  margin: 5px 0 0;
+  color: #405a45;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.farmtrade-theme .purchase-completed-date {
+  margin: 0;
+  color: #405a45;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.farmtrade-theme .is-completed-purchase .transaction-review-panel {
+  margin: 0 0 20px;
+  padding: 23px 25px;
+  border: 1px solid #e4d8b6;
+  border-left: 4px solid var(--color-wheat);
+  border-radius: 16px;
+  background: #fffefa;
+  box-shadow: var(--shadow-card);
+}
+
+.farmtrade-theme .is-completed-purchase .transaction-review-heading {
+  align-items: flex-start;
+}
+
+.farmtrade-theme .is-completed-purchase .transaction-review-icon {
+  background: #f6edd8;
+  color: #785a1d;
+}
+
+.farmtrade-theme .is-completed-purchase .transaction-review-heading .section-kicker {
+  color: #785a1d;
+}
+
+.farmtrade-theme .transaction-review-intro {
+  margin: -5px 0 3px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.farmtrade-theme .transaction-review-rating {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.farmtrade-theme .transaction-review-rating legend {
+  margin-bottom: 6px;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .transaction-review-stars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.farmtrade-theme .transaction-review-star {
+  position: relative;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  margin: 0;
+  border: 1px solid #dfe5dc;
+  border-radius: 12px;
+  background: #fff;
+  color: #788177;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.farmtrade-theme .transaction-review-star.is-filled {
+  border-color: #d8bd79;
+  background: #fff7e3;
+  color: #8b671b;
+}
+
+.farmtrade-theme .transaction-review-star:hover {
+  border-color: #b48b32;
+  background: #fff2ce;
+  color: #785a1d;
+}
+
+.farmtrade-theme .transaction-review-star input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.farmtrade-theme .transaction-review-star input:focus-visible + .transaction-review-star-icon {
+  outline: 3px solid #9a6d13;
+  outline-offset: 4px;
+}
+
+.farmtrade-theme .transaction-review-star-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+}
+
+.farmtrade-theme .transaction-review-rating-label {
+  min-height: 22px;
+  margin: 5px 0 0;
+  color: #5a6358;
+  font-size: 13px;
+}
+
+.farmtrade-theme .transaction-review-form > label {
+  margin: 3px 0 0;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .transaction-review-form textarea {
+  min-height: 112px;
+  padding: 12px 14px;
+  border-color: #cbd5c8;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--color-ink);
+  font-size: 15px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.farmtrade-theme .transaction-review-form textarea::placeholder {
+  color: #687568;
+}
+
+.farmtrade-theme .transaction-review-form-footer {
+  margin-top: 3px;
+}
+
+.farmtrade-theme .transaction-review-form-footer small {
+  color: #56645a;
+  font-size: 13px;
+}
+
+.farmtrade-theme .transaction-review-saved-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: #8b671b;
+}
+
+.farmtrade-theme .transaction-review-saved-rating span {
+  margin-left: 6px;
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-detail-layout {
+  grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.75fr);
+  gap: 18px;
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-detail-main {
+  gap: 14px;
+}
+
+.farmtrade-theme .is-completed-purchase .enquiry-listing-summary {
+  position: sticky;
+  top: 20px;
+  overflow: hidden;
+  border: 1px solid #dce5d9;
+  border-radius: 15px;
+  background: #fffefa;
+  box-shadow: var(--shadow-card);
+}
+
+.farmtrade-theme .purchase-request-listing-unavailable {
+  margin: 9px 0 0;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.farmtrade-theme .is-completed-purchase .purchase-request-disclaimer {
+  border-color: #dce5d9;
+  background: #f3f6ef;
+  color: #3d5541;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure {
+  overflow: hidden;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure > summary::after {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-right: 2px solid #426944;
+  border-bottom: 2px solid #426944;
+  content: "";
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 160ms ease;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure[open] > summary::after {
+  transform: rotate(225deg) translate(-2px, -2px);
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure > summary > span:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure > summary .section-kicker {
+  margin: 0;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure > summary strong {
+  color: var(--color-pine);
+  font-size: 17px;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure-count {
+  display: grid;
+  gap: 2px;
+  color: #425347;
+  font-size: 13px;
+  text-align: right;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure-count span {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.farmtrade-theme .enquiry-timeline-disclosure[open] > ol {
+  margin-top: 21px;
+}
+
+@media (max-width: 760px) {
+  .farmtrade-theme .is-completed-purchase .enquiry-detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .farmtrade-theme .is-completed-purchase .enquiry-listing-summary {
+    position: static;
+  }
+}
+
+@media (max-width: 560px) {
+  .farmtrade-theme .enquiry-detail-page.is-completed-purchase .enquiry-detail-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    padding: 19px 17px;
+  }
+
+  .farmtrade-theme .is-completed-purchase .enquiry-detail-header h1 {
+    font-size: 26px;
+  }
+
+  .farmtrade-theme .purchase-completed-banner {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 16px;
+  }
+
+  .farmtrade-theme .purchase-completed-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .farmtrade-theme .purchase-completed-date {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .farmtrade-theme .is-completed-purchase .transaction-review-panel {
+    padding: 18px 16px;
+  }
+
+  .farmtrade-theme .transaction-review-form-footer {
+    align-items: stretch;
+  }
+
+  .farmtrade-theme .transaction-review-form-footer .button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .farmtrade-theme .enquiry-timeline-disclosure > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 12px;
+    gap: 8px 10px;
+  }
+
+  .farmtrade-theme .enquiry-timeline-disclosure > summary > span:first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .farmtrade-theme .enquiry-timeline-disclosure > summary::after {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .farmtrade-theme .enquiry-timeline-disclosure-count {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 9px;
+    font-size: 12px;
+    text-align: left;
+  }
+
+  .farmtrade-theme .enquiry-timeline-disclosure-count span {
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .farmtrade-theme .transaction-review-star,
+  .farmtrade-theme .enquiry-timeline-disclosure > summary::after {
+    transition: none;
+  }
+}
+
+.farmtrade-theme .help-center-page,
+.farmtrade-theme .support-contact-page,
+.farmtrade-theme .my-support-page,
+.farmtrade-theme .support-detail-page {
+  padding-block: clamp(28px, 5vw, 64px);
+}
+
+.farmtrade-theme .help-center-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(220px, 0.75fr);
+  align-items: center;
+  min-height: 360px;
+  overflow: hidden;
+  padding: clamp(28px, 6vw, 72px);
+  border-radius: 28px;
+  background: var(--color-pine);
+  color: var(--color-surface);
+  animation: help-hero-arrive 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.farmtrade-theme .help-center-hero-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 650px;
+}
+
+.farmtrade-theme .help-center-kicker,
+.farmtrade-theme .help-section-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 14px;
+  color: var(--color-leaf);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .help-center-kicker {
+  color: var(--color-wheat);
+}
+
+.farmtrade-theme .help-center-hero h1,
+.farmtrade-theme .support-contact-heading h1,
+.farmtrade-theme .my-support-heading h1,
+.farmtrade-theme .support-detail-heading h1 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(36px, 5.2vw, 64px);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+}
+
+.farmtrade-theme .help-center-hero-copy > p:not(.help-center-kicker) {
+  max-width: 470px;
+  margin: 18px 0 24px;
+  color: rgb(255 253 247 / 78%);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.farmtrade-theme .help-search {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  max-width: 620px;
+  min-height: 58px;
+  padding: 7px 12px 7px 18px;
+  border: 1px solid rgb(255 253 247 / 24%);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-pine);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.farmtrade-theme .help-search:focus-within {
+  border-color: var(--color-wheat);
+  box-shadow: 0 0 0 3px rgb(243 198 77 / 28%);
+  transform: translateY(-1px);
+}
+
+.farmtrade-theme .help-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+}
+
+.farmtrade-theme .help-search input::placeholder {
+  color: var(--color-muted);
+  opacity: 0.85;
+}
+
+.farmtrade-theme .help-search button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .help-search-hint {
+  margin: 10px 0 0;
+  color: rgb(255 253 247 / 68%);
+  font-size: 13px;
+}
+
+.farmtrade-theme .help-field-art {
+  position: absolute;
+  z-index: -1;
+  right: 1.5%;
+  bottom: 1%;
+  width: min(38%, 360px);
+  height: auto;
+  overflow: visible;
+  opacity: 0.76;
+}
+
+.farmtrade-theme .help-field-art path {
+  stroke: rgb(255 253 247 / 28%);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.farmtrade-theme .help-field-art .help-field-route {
+  stroke: var(--color-wheat);
+  stroke-dasharray: 470;
+  stroke-dashoffset: 470;
+  stroke-width: 2.4;
+  animation: help-route-draw 1.2s 180ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+
+.farmtrade-theme .help-field-art circle:first-of-type {
+  fill: var(--color-wheat);
+}
+
+.farmtrade-theme .help-field-art circle:last-of-type {
+  stroke: var(--color-wheat);
+  stroke-width: 1;
+  opacity: 0.72;
+}
+
+.farmtrade-theme .help-center-hero-note {
+  position: absolute;
+  right: clamp(24px, 5vw, 60px);
+  bottom: 25px;
+  display: grid;
+  gap: 3px;
+  color: rgb(255 253 247 / 74%);
+  font-size: 12px;
+  text-align: right;
+}
+
+.farmtrade-theme .help-center-hero-note span:first-child {
+  color: var(--color-wheat);
+  font-weight: 700;
+}
+
+.farmtrade-theme .help-center-content {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.32fr) minmax(0, 1fr);
+  gap: clamp(30px, 6vw, 82px);
+  margin-top: clamp(36px, 6vw, 72px);
+}
+
+.farmtrade-theme .help-topic-sidebar {
+  align-self: start;
+}
+
+.farmtrade-theme .help-category-list {
+  display: grid;
+  gap: 8px;
+}
+
+.farmtrade-theme .help-category-button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: background 170ms ease, border-color 170ms ease, color 170ms ease, transform 170ms ease;
+}
+
+.farmtrade-theme .help-category-button > svg:last-child {
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 170ms ease, transform 170ms ease;
+}
+
+.farmtrade-theme .help-category-button:hover,
+.farmtrade-theme .help-category-button.is-active {
+  border-color: var(--color-border);
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+}
+
+.farmtrade-theme .help-category-button:hover > svg:last-child,
+.farmtrade-theme .help-category-button.is-active > svg:last-child {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.farmtrade-theme .help-contact-note {
+  margin-top: 36px;
+  padding: 20px 18px;
+  border-left: 3px solid var(--color-wheat);
+  background: var(--color-surface);
+}
+
+.farmtrade-theme .help-contact-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+}
+
+.farmtrade-theme .help-contact-note h2 {
+  margin: 15px 0 7px;
+  color: var(--color-ink);
+  font-size: 17px;
+}
+
+.farmtrade-theme .help-contact-note p,
+.farmtrade-theme .help-center-footnote {
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.farmtrade-theme .help-contact-note p {
+  margin: 0 0 14px;
+}
+
+.farmtrade-theme .help-contact-note a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  color: var(--color-pine);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.farmtrade-theme .help-contact-note a:hover {
+  color: var(--color-leaf);
+}
+
+.farmtrade-theme .help-contact-note .help-requests-shortcut {
+  margin-top: 10px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.farmtrade-theme .help-answers-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.farmtrade-theme .help-answers-heading .help-section-label {
+  margin-bottom: 5px;
+}
+
+.farmtrade-theme .help-answers-heading h2,
+.farmtrade-theme .support-process-panel h2,
+.farmtrade-theme .support-detail-aside h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.farmtrade-theme .help-answers-heading > span {
+  color: var(--color-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.farmtrade-theme .help-question-list {
+  border-top: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .help-question {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .help-question-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  min-height: 78px;
+  padding: 15px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.farmtrade-theme .help-question-toggle > span {
+  display: grid;
+  gap: 6px;
+}
+
+.farmtrade-theme .help-question-toggle small {
+  color: var(--color-leaf);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .help-question-toggle strong {
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.farmtrade-theme .help-question-toggle > svg {
+  flex: 0 0 auto;
+  color: var(--color-leaf);
+  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.farmtrade-theme .help-question.is-open .help-question-toggle > svg {
+  transform: rotate(180deg);
+}
+
+.farmtrade-theme .help-question-answer {
+  color: var(--color-muted);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.farmtrade-theme .help-answer-copy {
+  max-width: 680px;
+  margin: 0;
+  padding: 0 42px 20px 4px;
+  animation: help-answer-reveal 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.farmtrade-theme .help-center-footnote {
+  margin: 21px 0 0;
+  font-size: 12px;
+}
+
+.farmtrade-theme .help-guides {
+  margin-top: clamp(40px, 7vw, 82px);
+  padding-top: 26px;
+  border-top: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .help-guides-heading {
+  margin-bottom: 14px;
+}
+
+.farmtrade-theme .help-guides-heading .help-section-label {
+  margin-bottom: 6px;
+}
+
+.farmtrade-theme .help-guides-heading h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.farmtrade-theme .help-guide-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.farmtrade-theme .help-guide-links > a {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 12px;
+  min-height: 82px;
+  padding: 14px 18px 14px 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-pine);
+  text-decoration: none;
+}
+
+.farmtrade-theme .help-guide-links > a + a {
+  padding-left: 18px;
+  border-left: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .help-guide-links > a > span {
+  display: grid;
+  gap: 5px;
+}
+
+.farmtrade-theme .help-guide-links small {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.farmtrade-theme .help-guide-links strong {
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.farmtrade-theme .help-guide-links > a > svg:last-child {
+  color: var(--color-leaf);
+  transition: transform 160ms ease;
+}
+
+.farmtrade-theme .help-guide-links > a:hover > svg:last-child {
+  transform: translateX(3px);
+}
+
+.farmtrade-theme .help-loading,
+.farmtrade-theme .support-loading,
+.farmtrade-theme .support-detail-loading {
+  padding: 40px 20px;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.farmtrade-theme .help-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 38px 24px;
+  border: 1px dashed var(--color-border);
+  border-radius: 12px;
+  color: var(--color-muted);
+}
+
+.farmtrade-theme .help-empty > svg {
+  color: var(--color-leaf);
+}
+
+.farmtrade-theme .help-empty h3,
+.farmtrade-theme .help-empty p {
+  margin: 0;
+}
+
+.farmtrade-theme .help-empty h3 {
+  color: var(--color-ink);
+}
+
+.farmtrade-theme .help-empty button {
+  min-height: 44px;
+  margin-top: 5px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-pine);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.farmtrade-theme .support-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--color-pine);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.farmtrade-theme .support-back-link:hover {
+  color: var(--color-leaf);
+}
+
+.farmtrade-theme .support-contact-heading,
+.farmtrade-theme .my-support-heading,
+.farmtrade-theme .support-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 22px 0 36px;
+  animation: help-hero-arrive 430ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.farmtrade-theme .support-contact-heading > div:first-child,
+.farmtrade-theme .my-support-heading > div {
+  max-width: 720px;
+}
+
+.farmtrade-theme .support-contact-heading h1,
+.farmtrade-theme .my-support-heading h1,
+.farmtrade-theme .support-detail-heading h1 {
+  color: var(--color-pine);
+  font-size: clamp(34px, 4.6vw, 54px);
+}
+
+.farmtrade-theme .support-contact-heading p:last-child,
+.farmtrade-theme .my-support-heading p:last-child {
+  max-width: 620px;
+  margin: 14px 0 0;
+  color: var(--color-muted);
+  line-height: 1.65;
+}
+
+.farmtrade-theme .support-heading-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  flex: 0 0 auto;
+  border: 1px solid var(--color-border);
+  border-radius: 25px 25px 25px 5px;
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+  transform: rotate(-4deg);
+}
+
+.farmtrade-theme .support-heading-mark span {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 18px;
+  height: 18px;
+  border: 4px solid var(--color-paper);
+  border-radius: 50%;
+  background: var(--color-wheat);
+}
+
+.farmtrade-theme .support-contact-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(250px, 0.65fr);
+  align-items: start;
+  gap: clamp(22px, 4vw, 48px);
+}
+
+.farmtrade-theme .support-request-form {
+  display: grid;
+  gap: 20px;
+  padding: clamp(20px, 4vw, 38px);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.farmtrade-theme .support-form-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .support-form-title span:first-child {
+  color: var(--color-ink);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .support-form-title span:last-child {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.farmtrade-theme .support-request-form .form-control,
+.farmtrade-theme .admin-support-reply textarea {
+  min-height: 46px;
+}
+
+.farmtrade-theme .support-request-form textarea {
+  min-height: 170px;
+  resize: vertical;
+}
+
+.farmtrade-theme .support-attachment-note,
+.farmtrade-theme .support-submit-row > span {
+  margin: -9px 0 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.farmtrade-theme .support-submit-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.farmtrade-theme .support-submit-row .button {
+  min-height: 48px;
+  gap: 10px;
+}
+
+.farmtrade-theme .support-process-panel {
+  padding: 26px 22px;
+  border-radius: 14px;
+  background: var(--color-leaf-light);
+}
+
+.farmtrade-theme .support-process-panel h2 {
+  font-size: 27px;
+}
+
+.farmtrade-theme .support-process-panel ol {
+  display: grid;
+  gap: 22px;
+  margin: 26px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.farmtrade-theme .support-process-panel li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.farmtrade-theme .support-process-panel li > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-pine);
+}
+
+.farmtrade-theme .support-process-panel li strong {
+  display: block;
+  margin: 1px 0 5px;
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+.farmtrade-theme .support-process-panel li p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.farmtrade-theme .support-process-panel > a,
+.farmtrade-theme .support-detail-aside > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: var(--color-pine);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.farmtrade-theme .support-process-panel > a:hover,
+.farmtrade-theme .support-detail-aside > a:hover {
+  color: var(--color-leaf);
+}
+
+.farmtrade-theme .my-support-heading {
+  margin-top: 0;
+}
+
+.farmtrade-theme .my-support-heading .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  white-space: nowrap;
+}
+
+.farmtrade-theme .my-support-list {
+  border-top: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .my-support-request {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto 56px 20px;
+  align-items: center;
+  gap: 16px;
+  min-height: 112px;
+  padding: 18px 10px;
+  border-bottom: 1px solid var(--color-border);
+  color: inherit;
+  text-decoration: none;
+  transition: background 160ms ease, padding 160ms ease;
+}
+
+.farmtrade-theme .my-support-request:hover,
+.farmtrade-theme .my-support-request:focus-visible {
+  padding-inline: 16px;
+  background: var(--color-surface);
+}
+
+.farmtrade-theme .my-support-request-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+}
+
+.farmtrade-theme .my-support-request-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.farmtrade-theme .my-support-request-meta {
+  color: var(--color-muted);
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.farmtrade-theme .my-support-request-copy strong {
+  color: var(--color-ink);
+  font-size: 16px;
+}
+
+.farmtrade-theme .my-support-preview {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.farmtrade-theme .support-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.farmtrade-theme .support-status-open,
+.farmtrade-theme .support-status-in_review {
+  border-color: rgb(214 169 79 / 44%);
+  background: #fff5d9;
+  color: #684c12;
+}
+
+.farmtrade-theme .support-status-answered {
+  border-color: rgb(21 128 61 / 30%);
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+}
+
+.farmtrade-theme .support-status-resolved,
+.farmtrade-theme .support-status-closed {
+  background: #edf0ed;
+  color: #48554b;
+}
+
+.farmtrade-theme .my-support-response-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.farmtrade-theme .my-support-open-icon {
+  color: var(--color-leaf);
+  transition: transform 160ms ease;
+}
+
+.farmtrade-theme .my-support-request:hover .my-support-open-icon {
+  transform: translateX(3px);
+}
+
+.farmtrade-theme .my-support-footnote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.farmtrade-theme .support-detail-heading {
+  align-items: end;
+  margin: 20px 0 34px;
+}
+
+.farmtrade-theme .support-detail-heading .help-section-label {
+  text-transform: capitalize;
+}
+
+.farmtrade-theme .support-detail-heading h1 {
+  max-width: 850px;
+  overflow-wrap: anywhere;
+}
+
+.farmtrade-theme .support-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 0.34fr);
+  align-items: start;
+  gap: 30px;
+}
+
+.farmtrade-theme .support-conversation {
+  padding: clamp(20px, 3vw, 34px);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.farmtrade-theme .support-conversation-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.farmtrade-theme .support-conversation-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+}
+
+.farmtrade-theme .support-conversation-heading h2 {
+  margin: 0 0 4px;
+  color: var(--color-ink);
+  font-size: 17px;
+}
+
+.farmtrade-theme .support-conversation-heading p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.farmtrade-theme .support-message {
+  max-width: 760px;
+  margin-top: 22px;
+  padding: 17px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px 12px 12px 4px;
+  background: var(--color-paper);
+}
+
+.farmtrade-theme .support-message-team {
+  margin-left: clamp(0px, 4vw, 46px);
+  border-color: rgb(21 128 61 / 20%);
+  background: var(--color-leaf-light);
+  border-radius: 12px 12px 4px 12px;
+}
+
+.farmtrade-theme .support-message > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-pine);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .support-message > p {
+  margin: 11px 0;
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.farmtrade-theme .support-message > time {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.farmtrade-theme .support-waiting-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px dashed var(--color-border);
+  border-radius: 10px;
+  color: var(--color-muted);
+}
+
+.farmtrade-theme .support-waiting-state > span {
+  color: var(--color-leaf);
+}
+
+.farmtrade-theme .support-waiting-state strong {
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+.farmtrade-theme .support-waiting-state p {
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.farmtrade-theme .support-detail-aside {
+  padding: 22px;
+  border-left: 3px solid var(--color-wheat);
+  background: var(--color-leaf-light);
+}
+
+.farmtrade-theme .support-detail-aside h2 {
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .support-detail-aside > p:not(.help-section-label) {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.farmtrade-theme .admin-support-responses {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.farmtrade-theme .admin-support-response {
+  padding: 13px 15px;
+  border-left: 3px solid var(--color-leaf);
+  background: var(--color-leaf-light);
+}
+
+.farmtrade-theme .inbox-status-answered {
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+}
+
+.farmtrade-theme .admin-support-response strong {
+  color: var(--color-pine);
+  font-size: 13px;
+}
+
+.farmtrade-theme .admin-support-response p {
+  margin: 7px 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.farmtrade-theme .admin-support-response time {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.farmtrade-theme .admin-support-reply {
+  display: grid;
+  gap: 7px;
+  margin-top: 4px;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.farmtrade-theme .admin-support-reply textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.farmtrade-theme .admin-support-reply textarea:focus-visible {
+  outline: 3px solid rgb(21 128 61 / 30%);
+  outline-offset: 2px;
+}
+
+.farmtrade-theme .help-search button:focus-visible,
+.farmtrade-theme .help-category-button:focus-visible,
+.farmtrade-theme .help-question-toggle:focus-visible,
+.farmtrade-theme .support-back-link:focus-visible,
+.farmtrade-theme .support-process-panel a:focus-visible,
+.farmtrade-theme .support-detail-aside a:focus-visible,
+.farmtrade-theme .my-support-request:focus-visible {
+  outline: 3px solid var(--color-wheat);
+  outline-offset: 3px;
+}
+
+@keyframes help-hero-arrive {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes help-route-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes help-answer-reveal {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 900px) {
+  .farmtrade-theme .help-center-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+  }
+
+  .farmtrade-theme .help-category-list {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  }
+
+  .farmtrade-theme .help-contact-note {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr);
+    gap: 0 12px;
+    margin-top: 20px;
+  }
+
+  .farmtrade-theme .help-contact-icon {
+    grid-row: span 2;
+  }
+
+  .farmtrade-theme .help-contact-note h2 {
+    margin-top: 0;
+  }
+
+  .farmtrade-theme .help-contact-note p,
+  .farmtrade-theme .help-contact-note a {
+    grid-column: 2;
+  }
+
+  .farmtrade-theme .support-contact-layout,
+  .farmtrade-theme .support-detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .farmtrade-theme .support-process-panel {
+    order: -1;
+  }
+}
+
+@media (max-width: 620px) {
+  .farmtrade-theme .help-center-hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 400px;
+    padding: 30px 22px 92px;
+    border-radius: 20px;
+  }
+
+  .farmtrade-theme .help-center-hero h1 {
+    max-width: 520px;
+    font-size: clamp(36px, 11vw, 48px);
+  }
+
+  .farmtrade-theme .help-center-hero-copy > p:not(.help-center-kicker) {
+    max-width: 360px;
+    font-size: 15px;
+  }
+
+  .farmtrade-theme .help-field-art {
+    right: -6%;
+    bottom: -4%;
+    width: 65%;
+    opacity: 0.48;
+  }
+
+  .farmtrade-theme .help-center-hero-note {
+    right: 18px;
+    bottom: 17px;
+    font-size: 10px;
+  }
+
+  .farmtrade-theme .help-category-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .farmtrade-theme .help-guide-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .farmtrade-theme .help-guide-links > a,
+  .farmtrade-theme .help-guide-links > a + a {
+    padding-inline: 0;
+    border-left: 0;
+  }
+
+  .farmtrade-theme .help-category-button {
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 7px;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+
+  .farmtrade-theme .help-category-button > svg:last-child {
+    display: none;
+  }
+
+  .farmtrade-theme .help-question-toggle {
+    min-height: 72px;
+  }
+
+  .farmtrade-theme .help-question-toggle strong {
+    font-size: 15px;
+  }
+
+  .farmtrade-theme .help-answer-copy {
+    padding-right: 12px;
+  }
+
+  .farmtrade-theme .support-contact-heading,
+  .farmtrade-theme .my-support-heading,
+  .farmtrade-theme .support-detail-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    margin-bottom: 26px;
+  }
+
+  .farmtrade-theme .support-heading-mark {
+    display: none;
+  }
+
+  .farmtrade-theme .support-form-title {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .farmtrade-theme .support-submit-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .farmtrade-theme .support-submit-row .button {
+    justify-content: center;
+  }
+
+  .farmtrade-theme .my-support-heading {
+    gap: 16px;
+  }
+
+  .farmtrade-theme .my-support-request {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding-inline: 2px;
+  }
+
+  .farmtrade-theme .my-support-request:hover,
+  .farmtrade-theme .my-support-request:focus-visible {
+    padding-inline: 8px;
+  }
+
+  .farmtrade-theme .my-support-request-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .farmtrade-theme .my-support-request .support-status {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .farmtrade-theme .my-support-response-count {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .farmtrade-theme .my-support-open-icon {
+    display: none;
+  }
+
+  .farmtrade-theme .my-support-preview {
+    max-width: 100%;
+  }
+
+  .farmtrade-theme .support-detail-heading .support-status {
+    align-self: flex-start;
+  }
+
+  .farmtrade-theme .support-message-team {
+    margin-left: 12px;
+  }
+
+  .farmtrade-theme .my-support-footnote {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .farmtrade-theme .help-center-hero,
+  .farmtrade-theme .support-contact-heading,
+  .farmtrade-theme .my-support-heading,
+  .farmtrade-theme .support-detail-heading,
+  .farmtrade-theme .help-field-art .help-field-route,
+  .farmtrade-theme .help-answer-copy {
+    animation: none;
+  }
+
+  .farmtrade-theme .help-search,
+  .farmtrade-theme .help-category-button,
+  .farmtrade-theme .help-category-button > svg:last-child,
+  .farmtrade-theme .help-question-toggle > svg,
+  .farmtrade-theme .my-support-request,
+  .farmtrade-theme .my-support-open-icon,
+  .farmtrade-theme .help-guide-links > a > svg:last-child {
+    transition: none;
   }
 }
