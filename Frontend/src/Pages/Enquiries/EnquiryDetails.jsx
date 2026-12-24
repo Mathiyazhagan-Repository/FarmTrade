@@ -66,7 +66,6 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
     try {
       setSaving(true)
       setActionError('')
-      setNotice('')
       const response = await api.put(`/api/enquiries/${id}/respond`, {
         status,
         message: responseMessage.trim(),
@@ -79,6 +78,7 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
           ? 'The buyer has been notified of your response.'
           : `This enquiry is now ${enquiryStatusLabels[status].toLowerCase()}.`,
         type: 'success',
+        placement: 'center',
       })
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'The enquiry could not be updated.')
@@ -98,6 +98,7 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
         title: 'Enquiry cancelled',
         message: 'The seller has been notified.',
         type: 'success',
+        placement: 'center',
       })
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'The enquiry could not be cancelled.')
@@ -120,6 +121,7 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
         title: 'Follow-up sent',
         message: 'Your message has been added to this conversation.',
         type: 'success',
+        placement: 'center',
       })
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'Your follow-up could not be sent.')
@@ -328,6 +330,7 @@ const EnquiryDetails = ({ mode = 'buyer' }) => {
         message={toast?.message}
         title={toast?.title}
         type={toast?.type}
+        placement={toast?.placement}
         onDismiss={dismissToast}
       />
     </div>

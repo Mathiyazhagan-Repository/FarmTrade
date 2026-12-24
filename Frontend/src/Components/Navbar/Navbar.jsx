@@ -246,6 +246,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
                 </button>
               ),
               type: 'success',
+              placement: 'center',
             })
           }
         }
@@ -576,6 +577,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
         title={accountToast?.title}
         action={accountToast?.action}
         type={accountToast?.type}
+        placement={accountToast?.placement}
         onDismiss={dismissAccountToast}
       />
     </header>

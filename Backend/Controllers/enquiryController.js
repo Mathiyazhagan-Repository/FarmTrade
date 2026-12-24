@@ -5,7 +5,7 @@ import {
     NOTIFICATION_FAILURE_MESSAGE,
     publishNotifications
 } from "../Utils/notifications.js";
-import { backfillMissingSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
+import { syncSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
 
 const activeStatuses = ["new", "in_review", "pending", "responded", "accepted"];
@@ -167,15 +167,15 @@ export const createEnquiry = async (req, res) => {
             status: { $in: activeStatuses }
         }).select("_id seller status");
         if (existing) {
-            const sellerId = existing.seller || animal.seller;
-            if (!existing.seller && sellerId) {
+            const sellerId = animal.seller;
+            if (sellerId && existing.seller?.toString() !== sellerId.toString()) {
                 await PurchaseRequest.updateOne(
-                    { _id: existing._id, seller: null },
+                    { _id: existing._id },
                     { $set: { seller: sellerId } }
                 );
                 existing.seller = sellerId;
             }
-            if (sellerId && ["new", "in_review", "pending"].includes(existing.status)) {
+            if (sellerId && activeStatuses.includes(existing.status)) {
                 await publishNotifications([{
                     user: sellerId,
                     eventKey: `enquiry:${existing._id}:received`,
@@ -278,7 +278,7 @@ export const getMyEnquiries = async (req, res) => {
 
 export const getSellerEnquiries = async (req, res) => {
     try {
-        await backfillMissingSellerEnquiryOwners(req.user.id);
+        await syncSellerEnquiryOwners(req.user.id);
         const enquiries = await populateEnquiry(
             PurchaseRequest.find({ seller: req.user.id })
                 .sort({ updatedAt: -1, _id: -1 })

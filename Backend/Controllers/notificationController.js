@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
 import Notification from "../Models/Notification.js";
 import { publishNotifications } from "../Utils/notifications.js";
-import { backfillMissingSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
+import { syncSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
 
 const serializeNotification = (notification) => ({
     id: notification._id.toString(),
@@ -15,10 +15,10 @@ const serializeNotification = (notification) => ({
 });
 
 const reconcilePendingSellerEnquiries = async (sellerId) => {
-    await backfillMissingSellerEnquiryOwners(sellerId);
+    await syncSellerEnquiryOwners(sellerId);
     const enquiries = await PurchaseRequest.find({
         seller: sellerId,
-        status: { $in: ["new", "in_review", "pending"] }
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
     })
         .select("_id animal")
         .populate("animal", "title")

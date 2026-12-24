@@ -153,6 +153,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           </Link>
         ),
         type: notificationWarning ? 'info' : 'success',
+        placement: 'center',
       })
       setEnquiryMessage('')
       setEnquiryOpen(false)
@@ -175,6 +176,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
             </Link>
           ),
           type: 'info',
+          placement: 'center',
         })
       }
     } finally {
@@ -397,6 +399,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
         title={toast?.title}
         action={toast?.action}
         type={toast?.type}
+        placement={toast?.placement}
         onDismiss={dismissToast}
       />
     </div>

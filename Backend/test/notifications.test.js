@@ -126,10 +126,14 @@ test("seller notification reads backfill pending enquiries that were not notifie
     await getNotifications({ user: { id: userId, role: "seller" } }, res);
 
     assert.deepEqual(animalFilter, { seller: userId });
-    assert.deepEqual(ownershipFilter, { animal: { $in: [listingId] }, seller: null });
+    assert.deepEqual(ownershipFilter, {
+        animal: { $in: [listingId] },
+        seller: { $ne: userId },
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
+    });
     assert.deepEqual(enquiryFilter, {
         seller: userId,
-        status: { $in: ["new", "in_review", "pending"] }
+        status: { $in: ["new", "in_review", "pending", "responded", "accepted"] }
     });
     assert.equal(notificationOperations.length, 1);
     assert.equal(
