@@ -18,10 +18,10 @@ const buyerItems = [
   { label: 'My enquiries', to: '/enquiries', Icon: MessageCircle },
   { label: 'Messages', to: '/messages', Icon: MessageCircle },
   { label: 'Favorites', to: '/favorites', Icon: Heart },
+  { label: 'Purchase requests', to: '/purchase-requests', Icon: Package },
   { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
   { label: 'Profile', to: '/profile', Icon: UserRound },
   { label: 'Cart', Icon: ShoppingBag, soon: true },
-  { label: 'My orders', Icon: Package, soon: true },
 ]
 
 const sellerItems = [
@@ -33,7 +33,7 @@ const sellerItems = [
   { label: 'My enquiries', to: '/enquiries', Icon: MessageCircle },
   { label: 'Add livestock', to: '/seller/listings/new', Icon: Package },
   { label: 'Profile', to: '/seller/profile', Icon: UserRound },
-  { label: 'Orders', Icon: ShoppingBag, soon: true },
+  { label: 'Orders', to: '/seller/orders', Icon: ShoppingBag },
   { label: 'Earnings', Icon: BadgeDollarSign, soon: true },
   { label: 'Store settings', Icon: Settings, soon: true },
 ]

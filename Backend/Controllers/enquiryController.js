@@ -8,15 +8,17 @@ import {
 } from "../Utils/notifications.js";
 import { syncSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
+import {
+    normalizePurchaseRequestStatus as normalizedStatus,
+    populatePurchaseRequest as populateEnquiry,
+    serializePurchaseRequest as serializeEnquiry
+} from "../Utils/purchaseRequestSerialization.js";
 
 const activeStatuses = ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"];
 const completionEligibleStatuses = ["accepted", "awaiting_payment", "confirmed"];
 const hasCompletionConfirmation = (request) => Boolean(
     request.completionConfirmations?.buyerConfirmedAt ||
     request.completionConfirmations?.sellerConfirmedAt
-);
-const normalizedStatus = (status) => (
-    status === "new" || status === "in_review" ? "pending" : status
 );
 const transitions = {
     pending: ["responded", "accepted", "rejected"],
@@ -29,58 +31,14 @@ const validationError = (res, message) =>
     res.status(400).json({ success: false, message });
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const serializeEnquiry = (enquiry) => {
-    const data = typeof enquiry.toObject === "function" ? enquiry.toObject() : enquiry;
-    const listing = data.animal && typeof data.animal === "object" ? data.animal : null;
-    return {
-        id: data._id.toString(),
-        animalId: data.animal?.title
-            ? data.animal._id.toString()
-            : data.animal?.toString() || null,
-        animal: data.animal && typeof data.animal.title === "string"
-            ? data.animal
-            : null,
-        seller: data.seller && typeof data.seller.name === "string"
-            ? data.seller
-            : null,
-        buyer: data.buyer && typeof data.buyer.name === "string"
-            ? {
-                id: data.buyer._id?.toString() || null,
-                name: data.buyer.name,
-                email: data.buyer.email || "",
-                phone: data.buyer.phone || ""
-            }
-            : null,
-        askingPrice: data.askingPrice ?? listing?.price ?? null,
-        askingPriceUnit: data.askingPriceUnit || listing?.priceUnit || null,
-        askingPriceNegotiable: data.askingPriceNegotiable ?? listing?.priceNegotiable ?? false,
-        requestedQuantity: data.requestedQuantity ?? null,
-        offeredAmount: data.offeredAmount ?? null,
-        sellerTerms: data.sellerTerms || "",
-        message: data.message,
-        sellerResponse: data.sellerResponse || "",
-        status: normalizedStatus(data.status),
-        completionConfirmations: {
-            buyerConfirmedAt: data.completionConfirmations?.buyerConfirmedAt || null,
-            sellerConfirmedAt: data.completionConfirmations?.sellerConfirmedAt || null
-        },
-        statusHistory: (data.statusHistory || []).map((entry) => ({
-            status: entry.status,
-            actorRole: entry.actorRole,
-            message: entry.message || "",
-            createdAt: entry.createdAt
-        })),
-        createdAt: data.createdAt,
-        updatedAt: data.updatedAt
-    };
-};
-
-const populateEnquiry = (query) => query
-    .populate("animal", "title category price priceUnit priceNegotiable quantity image images availability location pickupLocation")
-    .populate("seller", "name sellerApplication.businessName")
-    .populate("buyer", "name email phone");
-
 const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res }) => {
+    const startsOrderTracking = actorRole === "seller" &&
+        status === "accepted" &&
+        !enquiry.fulfillmentStatus;
+    const reopensUnstartedOrder = actorRole === "buyer" &&
+        status === "pending" &&
+        enquiry.status === "accepted" &&
+        enquiry.fulfillmentStatus === "new";
     const updated = await PurchaseRequest.findOneAndUpdate(
         {
             _id: enquiry._id,
@@ -91,7 +49,15 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
             $set: {
                 status,
                 ...(actorRole === "buyer" && status === "pending" ? { sellerResponse: "" } : {}),
-                ...(actorRole === "seller" && message ? { sellerResponse: message } : {})
+                ...(actorRole === "seller" && message ? { sellerResponse: message } : {}),
+                ...(startsOrderTracking ? { fulfillmentStatus: "new" } : {}),
+                ...(reopensUnstartedOrder ? {
+                    fulfillmentStatus: "new",
+                    fulfillmentMethod: null,
+                    agreedAmount: null,
+                    pickupInstructions: "",
+                    deliveryInfo: ""
+                } : {})
             },
             $push: {
                 statusHistory: {
@@ -99,7 +65,23 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
                     actor: actorId,
                     actorRole,
                     message
-                }
+                },
+                ...(startsOrderTracking ? {
+                    fulfillmentHistory: {
+                        status: "new",
+                        actor: actorId,
+                        actorRole,
+                        message: "Seller accepted the request; fulfillment tracking is ready."
+                    }
+                } : {}),
+                ...(reopensUnstartedOrder ? {
+                    fulfillmentHistory: {
+                        status: "new",
+                        actor: actorId,
+                        actorRole,
+                        message: "Buyer follow-up reopened the request; fulfillment details must be confirmed again."
+                    }
+                } : {})
             }
         },
         { new: true, runValidators: true }
@@ -513,6 +495,14 @@ export const updateSellerPurchaseRequest = async (req, res) => {
                 message: "This purchase request cannot be changed after either party confirms completion."
             });
         }
+        if (status === "cancelled" &&
+            request.fulfillmentStatus &&
+            !["new", "processing", "ready_for_pickup"].includes(request.fulfillmentStatus)) {
+            return res.status(409).json({
+                success: false,
+                message: "This order can no longer be cancelled through purchase-request updates."
+            });
+        }
         const currentStatus = normalizedStatus(request.status);
         if (!transitions[currentStatus]?.includes(status)) {
             return res.status(409).json({
@@ -530,7 +520,13 @@ export const updateSellerPurchaseRequest = async (req, res) => {
                 $set: {
                     status,
                     sellerTerms: sellerTerms || request.sellerTerms || "",
-                    ...(sellerTerms ? { sellerResponse: sellerTerms } : {})
+                    ...(sellerTerms ? { sellerResponse: sellerTerms } : {}),
+                    ...(status === "accepted" && !request.fulfillmentStatus
+                        ? { fulfillmentStatus: "new" }
+                        : {}),
+                    ...(status === "cancelled" && request.fulfillmentStatus
+                        ? { fulfillmentStatus: "cancelled" }
+                        : {})
                 },
                 $push: {
                     statusHistory: {
@@ -538,7 +534,23 @@ export const updateSellerPurchaseRequest = async (req, res) => {
                         actor: req.user.id,
                         actorRole: "seller",
                         message: sellerTerms
-                    }
+                    },
+                    ...(status === "accepted" && !request.fulfillmentStatus ? {
+                        fulfillmentHistory: {
+                            status: "new",
+                            actor: req.user.id,
+                            actorRole: "seller",
+                            message: "Seller accepted the request; fulfillment tracking is ready."
+                        }
+                    } : {}),
+                    ...(status === "cancelled" && request.fulfillmentStatus ? {
+                        fulfillmentHistory: {
+                            status: "cancelled",
+                            actor: req.user.id,
+                            actorRole: "seller",
+                            message: sellerTerms || "Seller cancelled the order."
+                        }
+                    } : {})
                 }
             },
             { new: true, runValidators: true }
@@ -667,13 +679,22 @@ export const confirmPurchaseRequestCompletion = async (req, res) => {
                     "completionConfirmations.sellerConfirmedAt": { $ne: null }
                 },
                 {
-                    $set: { status: "completed" },
+                    $set: {
+                        status: "completed",
+                        fulfillmentStatus: "completed"
+                    },
                     $push: {
                         statusHistory: {
                             status: "completed",
                             actor: req.user.id,
                             actorRole,
                             message: "The buyer and seller both confirmed that the transaction was completed."
+                        },
+                        fulfillmentHistory: {
+                            status: "completed",
+                            actor: req.user.id,
+                            actorRole,
+                            message: "Both parties confirmed the offline transaction as complete."
                         }
                     }
                 },
@@ -827,6 +848,12 @@ export const replyToEnquiry = async (req, res) => {
             return res.status(409).json({
                 success: false,
                 message: "You can send a follow-up after the seller responds or accepts the request."
+            });
+        }
+        if (enquiry.fulfillmentStatus && enquiry.fulfillmentStatus !== "new") {
+            return res.status(409).json({
+                success: false,
+                message: "This request can no longer be reopened after order fulfillment has started."
             });
         }
         return await updateStatus({

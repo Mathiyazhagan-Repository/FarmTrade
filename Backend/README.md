@@ -30,6 +30,7 @@ Login continues to use email and a fixed 24-hour session. There is no remember-m
 These authenticated routes are limited to regular user accounts. The backend derives account ownership from the verified session and does not accept a user ID from the request body.
 
 - `GET /api/users/me` and `PUT /api/users/me` retrieve or update the signed-in buyer's name and phone.
+- `GET /api/users/me/dashboard` returns the signed-in buyer's profile summary, marketplace counts, unread notification count, and recent activity. Enquiries and purchase requests share the same records; accepted requests enter order tracking, and a transaction is completed only after both parties confirm it.
 - `PUT /api/users/me/profile-image` accepts an `image` multipart field. Uploads allow JPEG, PNG, WebP, or GIF files up to 5 MB.
 - `GET /api/users/me/addresses` lists saved addresses.
 - `POST /api/users/me/addresses` adds an address.
@@ -68,7 +69,7 @@ The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; a buyer m
 
 An open buyer/listing pair is protected by a partial unique index, so duplicate pending, responded, or accepted enquiries cannot be created. Before provisioning the index on existing data, resolve any duplicate open requests. Admin review state is stored separately from seller/buyer lifecycle status.
 The older `POST /api/inquiries/animals/:animalId/purchase-requests` path remains available for existing clients.
-FarmTrade does not support online checkout, payment, delivery tracking, or a separately agreed transaction amount yet. Seller acceptance records an accepted request, not a completed sale or reservation. Buyers should confirm the final price and pickup arrangements directly with the seller.
+FarmTrade does not support online checkout, payment verification, or shipment tracking. Seller acceptance starts a seller-only fulfillment tracker, not a confirmed sale or reservation. Sellers may record an agreed amount reported by them and pickup or seller-arranged transport details; FarmTrade does not verify those details or payments. Buyers and sellers must still confirm completion separately.
 
 ## Transaction completion and buyer reviews
 
@@ -151,6 +152,19 @@ Purchase requests use the same buyer/listing records as enquiries, with optional
 - `POST /api/seller/purchase-requests/:id/respond` and `PATCH /api/seller/purchase-requests/:id/status` accept permitted status changes and optional `sellerTerms`.
 - Sellers can respond, accept, reject, set `awaiting_payment` after providing terms, close, or cancel only when the current status allows it. Updates use a conditional status write to reject stale concurrent changes.
 - Sellers cannot set `confirmed` or `completed`, change buyer identity, or verify payment. No payment gateway is connected; `awaiting_payment` is informational and does not mean FarmTrade received payment.
+
+## Seller order tracking
+
+Order tracking is stored on its source purchase request so request ownership and the transaction record remain in one place. A seller acceptance starts fulfillment tracking at `new`; this is not a confirmed sale. Only mutual buyer/seller completion confirmation marks the transaction completed.
+
+- `GET /api/seller/orders` lists only orders belonging to the authenticated seller and supports `status`, `search`, `page`, and `limit` (maximum 50).
+- `GET /api/seller/orders/:id` returns order details and buyer contact information only to the seller who owns the request.
+- `PATCH /api/seller/orders/:id` accepts permitted fulfillment changes and seller-entered `fulfillmentMethod`, `agreedAmount`, `pickupInstructions`, and `deliveryInfo`.
+- Fulfillment progresses from `new` to `processing`, then to `ready_for_pickup` for pickup/local transport or `in_transit` for seller-arranged transport. Sellers cannot set `completed`; both parties must use the existing completion-confirmation workflow.
+- `paymentStatus` is always `off_platform_unverified`. The order API rejects attempts to change payment status. Local transport and delivery are seller-arranged; FarmTrade does not provide carrier or shipment tracking.
+- Sellers may cancel before the handover is in transit. Updates are ownership-scoped and use a conditional write to reject stale concurrent changes.
+
+The `PurchaseRequest` collection has a seller/fulfillment-status index for order queues. Provision the index during deployment if automatic Mongoose index creation is disabled.
 
 New buyer requests may include optional `requestedQuantity` and `offeredAmount`. Requested quantity must be a positive whole number and cannot exceed the listing's available quantity. The request snapshots the asking price; a buyer offer and seller terms are discussion details, not a payment or completed sale.
 

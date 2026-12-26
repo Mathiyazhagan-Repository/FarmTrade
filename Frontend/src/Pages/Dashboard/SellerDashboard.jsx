@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   BadgeCheck,
   Bell,
-  CircleDollarSign,
   Clock3,
   ClipboardList,
   MessageSquareText,
@@ -226,6 +225,7 @@ const SellerDashboard = () => {
                 <Plus size={18} aria-hidden="true" /> Add livestock
               </Link>
               <Link to="/seller/listings">Manage listings <ArrowUpRight size={15} aria-hidden="true" /></Link>
+              <Link to="/seller/orders">Track orders <ArrowUpRight size={15} aria-hidden="true" /></Link>
               <a href="#seller-buyer-activity">See buyer activity <ArrowUpRight size={15} aria-hidden="true" /></a>
               <a href="#seller-analytics">View analytics <ArrowUpRight size={15} aria-hidden="true" /></a>
             </nav>
@@ -348,14 +348,6 @@ const SellerDashboard = () => {
             </div>
 
             <section className="seller-unavailable-section" aria-label="Features not available yet">
-              <article>
-                <span className="seller-unavailable-icon"><CircleDollarSign size={19} aria-hidden="true" /></span>
-                <div>
-                  <h2>Orders and sales</h2>
-                  <p>Order tracking isn’t available yet, so order counts, sales totals, and sales trends aren’t shown. Listing prices aren’t treated as sales.</p>
-                </div>
-                <span className="seller-unavailable-label">Not available yet</span>
-              </article>
               <article>
                 <span className="seller-unavailable-icon"><Bell size={19} aria-hidden="true" /></span>
                 <div>

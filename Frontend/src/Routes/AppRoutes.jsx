@@ -30,6 +30,8 @@ import TestimonialManagement from '../Pages/TestimonialManagement/TestimonialMan
 import SellerListings from '../Pages/SellerListings/SellerListings'
 import SellerListingForm from '../Pages/SellerListings/SellerListingForm'
 import SellerListingPreview from '../Pages/SellerListings/SellerListingPreview'
+import SellerOrders from '../Pages/SellerOrders/SellerOrders'
+import SellerOrderDetails from '../Pages/SellerOrders/SellerOrderDetails'
 import ListingReviews from '../Pages/ListingReviews/ListingReviews'
 import ForgotPassword from '../Pages/ForgotPassword/ForgotPassword'
 import ResetPassword from '../Pages/ResetPassword/ResetPassword'
@@ -208,6 +210,16 @@ const AppRoutes = ({
               <SellerListingPreview />
             </ProtectedRoute>
           } />
+        <Route path="/seller/orders" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <SellerOrders />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/orders/:id" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <SellerOrderDetails />
+          </ProtectedRoute>
+        } />
         <Route path="/seller/profile"
           element={
             <ProtectedRoute allowedRoles={['seller']}>

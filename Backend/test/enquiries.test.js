@@ -607,6 +607,29 @@ test("buyers can follow up after a seller accepts and reopen the conversation", 
     assert.equal(res.body.data.status, "pending");
 });
 
+test("buyer follow-up cannot reopen a request after seller fulfillment starts", async () => {
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOne", async () => ({
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "accepted",
+        fulfillmentStatus: "processing"
+    }));
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => { updateCalled = true; });
+
+    const res = response();
+    await replyToEnquiry({
+        params: { id: enquiryId },
+        body: { message: "Please change the pickup time if possible." },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /fulfillment has started/i);
+    assert.equal(updateCalled, false);
+});
+
 test("buyers cannot follow up before a seller response or after another buyer owns the enquiry", async () => {
     let updateCalled = false;
     let lookupFilter;
@@ -688,6 +711,42 @@ test("sellers can respond to their buyer's pending enquiry with a recorded messa
     assert.equal(update.$set.sellerResponse, "The animal is vaccinated and available for a visit.");
     assert.equal(update.$push.statusHistory.actorRole, "seller");
     assert.equal(res.body.data.status, "responded");
+});
+
+test("accepting an enquiry initializes seller order fulfillment tracking", async () => {
+    let update;
+    replaceMethod(PurchaseRequest, "findOne", async () => ({
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "pending"
+    }));
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (_filter, changes) => {
+        update = changes;
+        return {
+            _id: enquiryId,
+            buyer: buyerId,
+            seller: sellerId,
+            status: "accepted",
+            fulfillmentStatus: "new",
+            fulfillmentHistory: [changes.$push.fulfillmentHistory],
+            statusHistory: [changes.$push.statusHistory],
+            createdAt: new Date(),
+            updatedAt: new Date()
+        };
+    });
+
+    const res = response();
+    await updateSellerEnquiry({
+        params: { id: enquiryId },
+        body: { status: "accepted", message: "" },
+        user: { id: sellerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(update.$set.fulfillmentStatus, "new");
+    assert.equal(update.$push.fulfillmentHistory.status, "new");
+    assert.equal(update.$push.fulfillmentHistory.actorRole, "seller");
 });
 
 test("seller purchase-request updates require allowed transitions and reject stale writes", async () => {
@@ -925,6 +984,8 @@ test("both transaction parties must confirm before a request becomes completed",
     assert.equal(completionUpdate.filter["completionConfirmations.sellerConfirmedAt"].$ne, null);
     assert.equal(completionUpdate.update.$push.statusHistory.status, "completed");
     assert.equal(completionUpdate.update.$push.statusHistory.actorRole, "seller");
+    assert.equal(completionUpdate.update.$set.fulfillmentStatus, "completed");
+    assert.equal(completionUpdate.update.$push.fulfillmentHistory.status, "completed");
 });
 
 test("a nonparticipant cannot confirm transaction completion", async () => {

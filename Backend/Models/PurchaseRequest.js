@@ -70,6 +70,57 @@ const purchaseRequestSchema = new mongoose.Schema(
                 default: null
             }
         },
+        fulfillmentStatus: {
+            type: String,
+            enum: ["new", "processing", "ready_for_pickup", "in_transit", "completed", "cancelled"]
+        },
+        fulfillmentMethod: {
+            type: String,
+            enum: ["pickup", "local_transport", "delivery"]
+        },
+        agreedAmount: {
+            type: Number,
+            min: 1
+        },
+        pickupInstructions: {
+            type: String,
+            trim: true,
+            maxlength: 1000,
+            default: ""
+        },
+        deliveryInfo: {
+            type: String,
+            trim: true,
+            maxlength: 1000,
+            default: ""
+        },
+        fulfillmentHistory: [{
+            status: {
+                type: String,
+                enum: ["new", "processing", "ready_for_pickup", "in_transit", "completed", "cancelled"],
+                required: true
+            },
+            actor: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "User",
+                required: true
+            },
+            actorRole: {
+                type: String,
+                enum: ["buyer", "seller"],
+                required: true
+            },
+            message: {
+                type: String,
+                trim: true,
+                maxlength: 500,
+                default: ""
+            },
+            createdAt: {
+                type: Date,
+                default: Date.now
+            }
+        }],
         reviewStatus: {
             type: String,
             enum: ["new", "in_review", "closed"]
@@ -119,6 +170,7 @@ purchaseRequestSchema.index({ status: 1, createdAt: -1 });
 purchaseRequestSchema.index({ reviewStatus: 1, createdAt: -1 });
 purchaseRequestSchema.index({ animal: 1, createdAt: -1 });
 purchaseRequestSchema.index({ seller: 1, status: 1, createdAt: -1 });
+purchaseRequestSchema.index({ seller: 1, fulfillmentStatus: 1, createdAt: -1 });
 purchaseRequestSchema.index({ buyer: 1, createdAt: -1 });
 purchaseRequestSchema.index({ seller: 1, animal: 1 });
 

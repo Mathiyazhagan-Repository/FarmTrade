@@ -9,6 +9,7 @@ import Toast from '../../Components/UI/Toast'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../Components/UI/Feedback'
 import formatCurrency from '../../Utils/formatCurrency'
 import SellerDashboard from './SellerDashboard'
+import UserDashboard from './UserDashboard'
 
 const MarketplaceDashboard = ({ favorites, favoritesCount = favorites.length }) => {
   const navigate = useNavigate()
@@ -156,6 +157,8 @@ const MarketplaceDashboard = ({ favorites, favoritesCount = favorites.length }) 
 const Dashboard = (props) => (
   localStorage.getItem('role') === 'seller'
     ? <SellerDashboard />
+    : localStorage.getItem('role') === 'user'
+      ? <UserDashboard />
     : <MarketplaceDashboard {...props} />
 )
 
