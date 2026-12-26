@@ -3,11 +3,11 @@ import { Star } from 'lucide-react'
 import { ErrorState, EmptyState } from '../UI/Feedback'
 import Pagination from '../UI/Pagination'
 import { getAnimalReviews } from '../../Services/reviews'
-import { formatEnquiryDate } from '../../Utils/enquiries'
+import VerifiedReviewCard from './VerifiedReviewCard'
 
 const reviewPageSize = 5
 
-const ListingReviews = ({ animalId }) => {
+const ListingReviews = ({ animalId, animal }) => {
   const [page, setPage] = useState(1)
   const [reviewData, setReviewData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -60,24 +60,7 @@ const ListingReviews = ({ animalId }) => {
         <>
           <div className="listing-reviews-list">
             {reviews.map((review) => (
-              <article className="listing-review-card" key={review.id}>
-                <div className="listing-review-card-heading">
-                  <strong>{review.reviewerLabel}</strong>
-                  <span className="seller-review-rating" aria-label={`${review.rating} out of 5 stars`}>
-                    {Array.from({ length: 5 }, (_, index) => (
-                      <Star
-                        key={index}
-                        size={14}
-                        fill={index < review.rating ? 'currentColor' : 'none'}
-                        aria-hidden="true"
-                      />
-                    ))}
-                    <b>{review.rating}.0</b>
-                  </span>
-                </div>
-                <blockquote>{review.text}</blockquote>
-                <time dateTime={review.createdAt}>{formatEnquiryDate(review.createdAt, true)}</time>
-              </article>
+              <VerifiedReviewCard key={review.id} review={review} animalDetails={animal} />
             ))}
           </div>
           <Pagination

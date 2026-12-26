@@ -2301,6 +2301,7 @@ h2,
 .dashboard-shell {
   display: grid;
   width: min(100% - 48px, var(--content-width));
+  grid-template-areas: "sidebar main";
   grid-template-columns: 236px minmax(0, 1fr);
   align-items: start;
   gap: 35px;
@@ -2310,12 +2311,14 @@ h2,
 
 .dashboard-sidebar {
   position: sticky;
+  grid-area: sidebar;
   top: 101px;
   min-width: 0;
   padding: 13px 10px 18px;
   border: 1px solid var(--color-border);
   border-radius: 13px;
   background: #fff;
+  animation: dashboard-sidebar-enter 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .dashboard-sidebar-label {
@@ -2328,6 +2331,7 @@ h2,
 }
 
 .dashboard-nav-link {
+  position: relative;
   display: flex;
   min-height: 43px;
   align-items: center;
@@ -2337,12 +2341,18 @@ h2,
   color: var(--color-muted);
   font-size: 13px;
   font-weight: 600;
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
 }
 
 .dashboard-nav-link:hover,
 .dashboard-nav-link.is-active {
   background: var(--color-leaf-light);
   color: var(--color-pine);
+}
+
+.dashboard-nav-link:hover:not(.is-disabled) {
+  transform: translateX(3px);
 }
 
 .dashboard-nav-link.is-disabled {
@@ -2357,6 +2367,7 @@ h2,
 }
 
 .dashboard-main {
+  grid-area: main;
   min-width: 0;
 }
 
@@ -2369,6 +2380,18 @@ h2,
   margin-bottom: 24px;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--color-border);
+}
+
+@keyframes dashboard-sidebar-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .dashboard-eyebrow {
@@ -3623,6 +3646,9 @@ h2,
   }
 
   .dashboard-shell {
+    grid-template-areas:
+      "sidebar"
+      "main";
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
@@ -8792,7 +8818,6 @@ h2,
 .farmtrade-theme .seller-photo-section,
 .farmtrade-theme .seller-live-preview,
 .farmtrade-theme .account-panel,
-.farmtrade-theme .account-identity,
 .farmtrade-theme .account-address,
 .farmtrade-theme .auth-card,
 .farmtrade-theme .form-card,
@@ -12020,30 +12045,8 @@ h2,
 }
 
 .farmtrade-theme .seller-reviews-list {
-  border-top: 1px solid var(--color-border);
-}
-
-.farmtrade-theme .seller-review-card {
-  padding: 20px 4px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.farmtrade-theme .seller-review-card-heading strong {
-  color: var(--color-ink);
-  font-size: 14px;
-}
-
-.farmtrade-theme .seller-review-card-heading p {
-  margin: 3px 0 0;
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-.farmtrade-theme .seller-review-card blockquote {
-  max-width: 780px;
-  margin: 13px 0 10px;
-  color: var(--color-ink);
-  line-height: 1.65;
+  display: grid;
+  gap: 26px;
 }
 
 .farmtrade-theme .listing-reviews-section {
@@ -12087,37 +12090,154 @@ h2,
 }
 
 .farmtrade-theme .listing-reviews-list {
-  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: 26px;
 }
 
-.farmtrade-theme .listing-review-card {
-  padding: 20px 4px;
-  border-bottom: 1px solid var(--color-border);
+.farmtrade-theme .listing-reviews-loading {
+  color: var(--color-muted);
+  font-size: 13px;
 }
 
-.farmtrade-theme .listing-review-card-heading {
+.farmtrade-theme .verified-review-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 30%);
+  align-items: center;
+  gap: clamp(22px, 4vw, 48px);
+  min-height: 232px;
+  padding: clamp(22px, 3vw, 32px);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.farmtrade-theme .verified-review-copy {
+  min-width: 0;
+}
+
+.farmtrade-theme .verified-review-top,
+.farmtrade-theme .verified-review-author {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
+  align-items: center;
 }
 
-.farmtrade-theme .listing-review-card-heading > strong {
+.farmtrade-theme .verified-review-top {
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.farmtrade-theme .verified-review-author {
+  gap: 11px;
+}
+
+.farmtrade-theme .verified-review-author-mark {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #d7e5d7;
+  border-radius: 50%;
+  background: var(--color-leaf-light);
+  color: var(--color-pine);
+}
+
+.farmtrade-theme .verified-review-author > div {
+  display: grid;
+  gap: 3px;
+}
+
+.farmtrade-theme .verified-review-author strong {
   color: var(--color-ink);
   font-size: 14px;
 }
 
-.farmtrade-theme .listing-review-card blockquote {
-  max-width: 780px;
-  margin: 13px 0 10px;
-  color: var(--color-ink);
-  line-height: 1.65;
+.farmtrade-theme .verified-review-author > div > span {
+  color: var(--color-muted);
+  font-size: 12px;
 }
 
-.farmtrade-theme .listing-review-card time,
-.farmtrade-theme .listing-reviews-loading {
+.farmtrade-theme .verified-review-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--color-pine);
+  color: #f6d778;
+  white-space: nowrap;
+}
+
+.farmtrade-theme .verified-review-rating b {
+  color: #fff;
+  font-size: 14px;
+}
+
+.farmtrade-theme .verified-review-copy blockquote {
+  max-width: 58ch;
+  margin: 20px 0 17px;
+  color: var(--color-ink);
+  font-size: 16px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.farmtrade-theme .verified-review-copy time {
   color: var(--color-muted);
+  font-size: 12px;
+}
+
+.farmtrade-theme .verified-review-animal {
+  position: relative;
+  width: calc(100% + 20px);
+  height: 184px;
+  margin: 8px -30px -24px -12px;
+  overflow: hidden;
+  border: 7px solid var(--color-surface);
+  border-radius: 12px;
+  background: var(--color-leaf-light);
+  box-shadow: 0 12px 24px rgb(34 49 40 / 16%);
+  transform: rotate(2deg);
+}
+
+.farmtrade-theme .verified-review-animal > img,
+.farmtrade-theme .verified-review-animal-placeholder {
+  width: 100%;
+  height: 100%;
+}
+
+.farmtrade-theme .verified-review-animal > img {
+  display: block;
+  object-fit: cover;
+}
+
+.farmtrade-theme .verified-review-animal-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--color-leaf);
+}
+
+.farmtrade-theme .verified-review-animal figcaption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  gap: 3px;
+  padding: 24px 12px 10px;
+  background: linear-gradient(transparent, rgb(22 46 33 / 88%));
+  color: #fff;
+}
+
+.farmtrade-theme .verified-review-animal figcaption span {
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.farmtrade-theme .verified-review-animal figcaption strong {
   font-size: 13px;
+  line-height: 1.25;
 }
 
 @keyframes transaction-review-arrive {
@@ -12144,6 +12264,20 @@ h2,
 
   .farmtrade-theme .listing-reviews-heading {
     align-items: flex-start;
+  }
+
+  .farmtrade-theme .verified-review-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 19px 18px 28px;
+  }
+
+  .farmtrade-theme .verified-review-animal {
+    width: 78%;
+    max-width: 300px;
+    height: 164px;
+    justify-self: end;
+    margin: 0 0 -24px;
   }
 
   .farmtrade-theme .my-reviews-header {
@@ -15639,6 +15773,12 @@ h2,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dashboard-sidebar,
+  .dashboard-nav-link {
+    animation: none;
+    transition: none;
+  }
+
   .user-profile-summary,
   .user-dashboard-metric,
   .user-dashboard-loading span {

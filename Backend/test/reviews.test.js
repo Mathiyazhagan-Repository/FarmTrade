@@ -257,7 +257,12 @@ test("seller review history returns ratings and only approved seller feedback", 
         return leanQuery([sampleReview({
             buyer: { _id: buyerId, name: "Asha" },
             seller: { _id: sellerId, name: "Ravi" },
-            animal: { _id: animalId, title: "Healthy goat" }
+            animal: {
+                _id: animalId,
+                title: "Healthy goat",
+                category: "Goat",
+                image: "/uploads/healthy-goat.jpg"
+            }
         })]);
     });
     replaceMethod(TransactionReview, "countDocuments", async () => 2);
@@ -283,6 +288,8 @@ test("seller review history returns ratings and only approved seller feedback", 
     assert.equal(res.body.data.reviewCount, 2);
     assert.equal(res.body.data.reviews[0].reviewerLabel, "Verified buyer");
     assert.equal(res.body.data.reviews[0].animal.title, "Healthy goat");
+    assert.equal(res.body.data.reviews[0].animal.category, "Goat");
+    assert.equal(res.body.data.reviews[0].animal.image, "/uploads/healthy-goat.jpg");
     assert.deepEqual(aggregatePipeline[1].$group.averageRating, { $avg: "$rating" });
     assert.deepEqual(aggregatePipeline[1].$group.reviewCount, { $sum: 1 });
 });
@@ -294,7 +301,12 @@ test("listing review history returns only reviews for the requested animal", asy
         reviewFilter = filter;
         return leanQuery([sampleReview({
             seller: { _id: sellerId, name: "Ravi" },
-            animal: { _id: animalId, title: "Healthy goat" }
+            animal: {
+                _id: animalId,
+                title: "Healthy goat",
+                category: "Goat",
+                image: "/uploads/healthy-goat.jpg"
+            }
         })]);
     });
     replaceMethod(TransactionReview, "countDocuments", async () => 1);
@@ -313,6 +325,7 @@ test("listing review history returns only reviews for the requested animal", asy
     assert.equal(reviewFilter.animal.toString(), animalId);
     assert.equal(summaryPipeline[0].$match.animal.toString(), animalId);
     assert.equal(res.body.data.reviews[0].animal.title, "Healthy goat");
+    assert.equal(res.body.data.reviews[0].animal.image, "/uploads/healthy-goat.jpg");
     assert.equal(res.body.data.averageRating, 4.5);
     assert.equal(res.body.data.reviewCount, 1);
 });

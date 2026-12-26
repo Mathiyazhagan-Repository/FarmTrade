@@ -44,6 +44,18 @@ const getActivityLink = (activity) => (
     : `/purchase-requests/${activity.id}`
 )
 
+const dashboardErrorMessage = (error) => {
+  const serverMessage = error.response?.data?.message
+  if (typeof serverMessage === 'string' && serverMessage) return serverMessage
+  if (error.response?.status === 404) {
+    return 'The configured backend does not provide the User Dashboard API yet. Deploy the latest backend changes, then try again.'
+  }
+  if (!error.response) {
+    return 'FarmTrade could not reach the backend. Check your connection and the configured API URL, then try again.'
+  }
+  return `Your dashboard could not be loaded (HTTP ${error.response.status}). Try again.`
+}
+
 const ActivityIcon = ({ type }) => {
   if (type === 'notification') return <Bell size={18} aria-hidden="true" />
   if (type === 'order') return <PackageCheck size={18} aria-hidden="true" />
@@ -63,7 +75,7 @@ const UserDashboard = () => {
       setDashboard(data)
     } catch (requestError) {
       console.error('User dashboard could not be loaded:', requestError)
-      setError(requestError.response?.data?.message || 'Your dashboard could not be loaded. Try again.')
+      setError(dashboardErrorMessage(requestError))
     } finally {
       setLoading(false)
     }

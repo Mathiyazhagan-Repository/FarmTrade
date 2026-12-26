@@ -339,7 +339,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
         </article>
       </div>
 
-      {seller && <ListingReviews key={animal._id} animalId={animal._id} />}
+      {seller && <ListingReviews key={animal._id} animalId={animal._id} animal={animal} />}
 
       <section className="similar-listings-section" aria-labelledby="similar-listings-heading">
         <div className="section-heading">

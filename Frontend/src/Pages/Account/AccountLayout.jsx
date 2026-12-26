@@ -1,6 +1,5 @@
 import { MapPinned, ShieldCheck, UserRound } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { getSession } from '../../Services/authSession'
 import './Account.css'
 
 const accountSections = [
@@ -10,13 +9,6 @@ const accountSections = [
 ]
 
 const AccountLayout = () => {
-  const session = getSession()
-  const profileImage = session?.profileImage
-    ? session.profileImage.startsWith('http')
-      ? session.profileImage
-      : `${import.meta.env.VITE_API_URL || ''}${session.profileImage}`
-    : ''
-
   return (
     <div className="account-shell">
       <header className="account-header">
@@ -24,19 +16,6 @@ const AccountLayout = () => {
           <p className="account-kicker">Your FarmTrade account</p>
           <h1>Account settings</h1>
           <p>Keep your profile, delivery addresses and sign-in details up to date.</p>
-        </div>
-        <div className="account-identity">
-          {profileImage ? (
-            <img src={profileImage} alt="" width="52" height="52" />
-          ) : (
-            <span className="account-identity-avatar" aria-hidden="true">
-              {(session?.name || 'B').slice(0, 1).toUpperCase()}
-            </span>
-          )}
-          <div className="account-identity-copy">
-            <strong>{session?.name || 'Buyer account'}</strong>
-            <span>Buyer account</span>
-          </div>
         </div>
       </header>
 

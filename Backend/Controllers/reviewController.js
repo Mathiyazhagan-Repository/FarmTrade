@@ -45,7 +45,9 @@ const serializeReview = (review) => {
         },
         animal: {
             id: objectId(animal || review.animal),
-            title: animal?.title || "Livestock listing"
+            title: animal?.title || "Livestock listing",
+            category: animal?.category || "",
+            image: animal?.image || animal?.images?.[0] || null
         },
         rating: review.rating,
         text: review.text,
@@ -81,7 +83,7 @@ export const getPurchaseRequestReview = async (req, res) => {
             buyer: req.user.id
         })
             .populate("seller", "name sellerApplication.businessName")
-            .populate("animal", "title")
+            .populate("animal", "title category image images")
             .lean();
         return res.status(200).json({
             success: true,
@@ -218,7 +220,7 @@ export const getAnimalReviews = async (req, res) => {
         const [reviews, total, summaries] = await Promise.all([
             TransactionReview.find(filter)
                 .populate("seller", "name sellerApplication.businessName")
-                .populate("animal", "title")
+                .populate("animal", "title category image images")
                 .sort({ createdAt: -1, _id: -1 })
                 .skip((pagination.page - 1) * pagination.limit)
                 .limit(pagination.limit)

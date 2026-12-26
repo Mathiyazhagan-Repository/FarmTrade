@@ -9,7 +9,7 @@ import Pagination from '../../Components/UI/Pagination'
 import Button from '../../Components/UI/Button'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../Components/UI/Feedback'
 import { getSellerReviews } from '../../Services/reviews'
-import { formatEnquiryDate } from '../../Utils/enquiries'
+import VerifiedReviewCard from '../../Components/Marketplace/VerifiedReviewCard'
 
 const pageSize = 12
 const reviewPageSize = 5
@@ -112,27 +112,11 @@ const SellerProfile = ({ favorites, onToggleFavorite }) => {
           <>
             <div className="seller-reviews-list">
               {reviewData.reviews.map((review) => (
-                <article className="seller-review-card" key={review.id}>
-                  <div className="seller-review-card-heading">
-                    <div>
-                      <strong>{review.reviewerLabel}</strong>
-                      <p>{review.animal.title}</p>
-                    </div>
-                    <span className="seller-review-rating" aria-label={`${review.rating} out of 5 stars`}>
-                      {Array.from({ length: 5 }, (_, index) => (
-                        <Star
-                          key={index}
-                          size={14}
-                          fill={index < review.rating ? 'currentColor' : 'none'}
-                          aria-hidden="true"
-                        />
-                      ))}
-                      <b>{review.rating}.0</b>
-                    </span>
-                  </div>
-                  <blockquote>{review.text}</blockquote>
-                  <time dateTime={review.createdAt}>{formatEnquiryDate(review.createdAt, true)}</time>
-                </article>
+                <VerifiedReviewCard
+                  key={review.id}
+                  review={review}
+                  animalDetails={listings.find((animal) => String(animal._id) === review.animal?.id)}
+                />
               ))}
             </div>
             <Pagination
