@@ -79,8 +79,9 @@ Purchase requests are not completed when a seller accepts them. After arranging 
 - `GET /api/purchase-requests/:id/review` returns review eligibility and the buyer's review for an owned request.
 - `POST /api/purchase-requests/:id/review` submits one 1–5 star review with 10–1,500 characters of text, only after both parties have confirmed completion.
 - `GET /api/reviews/sellers/:sellerId` returns public reviews and the seller's average rating and review count.
+- `GET /api/reviews/seller/me` returns the authenticated seller's received buyer reviews and rating summary.
 - `GET /api/reviews/animals/:animalId` returns public verified-transaction reviews and the average rating for one livestock listing.
-- `GET /api/reviews/my` returns the signed-in buyer's reviews.
+- `GET /api/reviews/my` returns reviews written by the signed-in buyer or seller.
 - `PUT /api/reviews/:id` and `DELETE /api/reviews/:id` edit or delete only the signed-in buyer's review.
 
 The review collection has a unique index on `purchaseRequest` to prevent duplicate feedback, including concurrent submissions. Seller ratings are calculated from these verified transaction reviews; listing approval reviews are a separate admin workflow. Provision the review indexes during deployment if automatic Mongoose index creation is disabled.

@@ -173,16 +173,16 @@ export const createPurchaseRequestReview = async (req, res) => {
     }
 };
 
-export const getSellerReviews = async (req, res) => {
-    if (!mongoose.isValidObjectId(req.params.sellerId)) {
+const loadSellerReviews = async (sellerId, query, res) => {
+    if (!mongoose.isValidObjectId(sellerId)) {
         return sendError(res, 400, "Seller ID is invalid.");
     }
-    const pagination = getPagination(req.query);
+    const pagination = getPagination(query);
     if (pagination.error) return sendError(res, 400, pagination.error);
 
     try {
         const seller = await User.findOne({
-            _id: req.params.sellerId,
+            _id: sellerId,
             role: "seller",
             "sellerApplication.status": "approved"
         }).select("_id").lean();
@@ -192,7 +192,7 @@ export const getSellerReviews = async (req, res) => {
             TransactionReview.find({ seller: seller._id })
                 .populate("seller", "name sellerApplication.businessName")
                 .populate("buyer", "name profileImage")
-                .populate("animal", "title")
+                .populate("animal", "title category image images")
                 .sort({ createdAt: -1, _id: -1 })
                 .skip((pagination.page - 1) * pagination.limit)
                 .limit(pagination.limit)
@@ -220,6 +220,14 @@ export const getSellerReviews = async (req, res) => {
         return sendError(res, 500, "Seller reviews could not be loaded right now.");
     }
 };
+
+export const getSellerReviews = async (req, res) => (
+    loadSellerReviews(req.params.sellerId, req.query, res)
+);
+
+export const getMySellerReviews = async (req, res) => (
+    loadSellerReviews(req.user.id, req.query, res)
+);
 
 export const getAnimalReviews = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.animalId)) {

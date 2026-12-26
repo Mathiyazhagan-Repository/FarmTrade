@@ -32,6 +32,7 @@ import SellerListingForm from '../Pages/SellerListings/SellerListingForm'
 import SellerListingPreview from '../Pages/SellerListings/SellerListingPreview'
 import SellerOrders from '../Pages/SellerOrders/SellerOrders'
 import SellerOrderDetails from '../Pages/SellerOrders/SellerOrderDetails'
+import SellerReviews from '../Pages/SellerReviews/SellerReviews'
 import ListingReviews from '../Pages/ListingReviews/ListingReviews'
 import ForgotPassword from '../Pages/ForgotPassword/ForgotPassword'
 import ResetPassword from '../Pages/ResetPassword/ResetPassword'
@@ -218,6 +219,11 @@ const AppRoutes = ({
         <Route path="/seller/orders/:id" element={
           <ProtectedRoute allowedRoles={['seller']}>
             <SellerOrderDetails />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/reviews" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <SellerReviews />
           </ProtectedRoute>
         } />
         <Route path="/seller/profile"

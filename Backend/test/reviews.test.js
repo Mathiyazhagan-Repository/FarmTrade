@@ -8,6 +8,7 @@ import {
     createPurchaseRequestReview,
     deleteReview,
     getAnimalReviews,
+    getMySellerReviews,
     getMyReviews,
     getSellerReviews,
     updateReview
@@ -304,6 +305,50 @@ test("seller review history returns ratings and only approved seller feedback", 
     assert.equal(res.body.data.reviews[0].animal.image, "/uploads/healthy-goat.jpg");
     assert.deepEqual(aggregatePipeline[1].$group.averageRating, { $avg: "$rating" });
     assert.deepEqual(aggregatePipeline[1].$group.reviewCount, { $sum: 1 });
+});
+
+test("a seller can retrieve only reviews associated with their own account", async () => {
+    let sellerFilter;
+    let reviewFilter;
+    replaceMethod(User, "findOne", (filter) => {
+        sellerFilter = filter;
+        return leanQuery({ _id: sellerId });
+    });
+    replaceMethod(TransactionReview, "find", (filter) => {
+        reviewFilter = filter;
+        return leanQuery([sampleReview({
+            buyer: { _id: buyerId, name: "Asha Buyer", profileImage: "/uploads/asha.jpg" },
+            seller: { _id: sellerId, name: "Ravi" },
+            animal: {
+                _id: animalId,
+                title: "Healthy goat",
+                category: "Goat",
+                image: "/uploads/healthy-goat.jpg"
+            }
+        })]);
+    });
+    replaceMethod(TransactionReview, "countDocuments", async () => 1);
+    replaceMethod(TransactionReview, "aggregate", async () => [{
+        _id: sellerId,
+        averageRating: 5,
+        reviewCount: 1
+    }]);
+
+    const res = response();
+    await getMySellerReviews({
+        query: { page: "1", limit: "10" },
+        user: { id: sellerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(sellerFilter, {
+        _id: sellerId,
+        role: "seller",
+        "sellerApplication.status": "approved"
+    });
+    assert.deepEqual(reviewFilter, { seller: sellerId });
+    assert.equal(res.body.data.reviews[0].reviewer.name, "Asha Buyer");
+    assert.equal(res.body.data.reviews[0].animal.image, "/uploads/healthy-goat.jpg");
 });
 
 test("listing review history returns only reviews for the requested animal", async () => {

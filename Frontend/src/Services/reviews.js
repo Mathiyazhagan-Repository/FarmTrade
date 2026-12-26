@@ -16,6 +16,10 @@ export const getSellerReviews = (sellerId, params = {}) => (
   api.get(`/api/reviews/sellers/${sellerId}`, { params })
 )
 
+export const getMySellerReviews = (params = {}) => (
+  api.get('/api/reviews/seller/me', { params })
+)
+
 export const getAnimalReviews = (animalId, params = {}) => (
   api.get(`/api/reviews/animals/${animalId}`, { params })
 )
