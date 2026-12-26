@@ -2,20 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Bell,
-  CircleHelp,
   Heart,
-  LayoutDashboard,
-  LifeBuoy,
   LogOut,
   Menu,
-  MessageCircle,
-  Package,
-  Settings,
-  ShoppingBag,
-  Star,
-  Store,
   UserRound,
-  Users,
   Wheat,
   X,
 } from 'lucide-react'
@@ -30,82 +20,13 @@ import { clearSession, getSession, getSessionExpiration } from '../../Services/a
 import formatNotificationTime from '../../Utils/notifications'
 import Toast from '../UI/Toast'
 
-const buyerLinks = [
-  { label: 'Dashboard', to: '/dashboard', Icon: LayoutDashboard },
-  { label: 'Favorites', to: '/favorites', Icon: Heart },
-  { label: 'Purchase requests', to: '/purchase-requests', Icon: Package },
-  { label: 'Notifications', to: '/notifications', Icon: Bell, notification: true },
-  { label: 'My reviews', to: '/my-reviews', Icon: Star },
-  { label: 'Help center', to: '/help', Icon: CircleHelp },
-  { label: 'My support requests', to: '/support/requests', Icon: LifeBuoy },
-  { label: 'Change password', to: '/account/security', Icon: Settings },
-  { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
-  { label: 'Cart', Icon: ShoppingBag, soon: true },
-  { label: 'Messages', Icon: MessageCircle, soon: true },
-]
+const imageUrl = (path) => {
+  if (!path) return ''
+  if (/^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(path)) return path
 
-const sellerLinks = [
-  { label: 'Seller dashboard', to: '/dashboard', Icon: LayoutDashboard },
-  { label: 'Buyer enquiries', to: '/seller/enquiries', Icon: MessageCircle },
-  { label: 'Notifications', to: '/notifications', Icon: Bell, notification: true },
-  { label: 'My reviews', to: '/my-reviews', Icon: Star },
-  { label: 'Help center', to: '/help', Icon: CircleHelp },
-  { label: 'My support requests', to: '/support/requests', Icon: LifeBuoy },
-  { label: 'My listings', Icon: Store, soon: true },
-  { label: 'Add livestock', Icon: Package, soon: true },
-  { label: 'Orders', Icon: ShoppingBag, soon: true },
-  { label: 'Earnings', Icon: ArrowUpRight, soon: true },
-  { label: 'Store settings', Icon: Settings, soon: true },
-]
-
-const adminLinks = [
-  { label: 'Admin dashboard', to: '/dashboard', Icon: LayoutDashboard },
-  { label: 'Listings', to: '/dashboard#dashboard-listings-heading', Icon: Package, anchor: true },
-  { label: 'Seller applications', to: '/seller-applications', Icon: Store },
-  { label: 'Users', Icon: Users, soon: true },
-  { label: 'Sellers', to: '/admin/sellers', Icon: Store },
-  { label: 'Orders', Icon: ShoppingBag, soon: true },
-  { label: 'Categories', to: '/admin/categories', Icon: Package },
-  { label: 'Marketplace inbox', to: '/admin/inbox', Icon: Bell, notification: true },
-  { label: 'Customer stories', to: '/admin/testimonials', Icon: Wheat },
-  { label: 'Settings', Icon: Settings, soon: true },
-]
-
-const WorkspaceLinks = ({ items, onNavigate, notificationCount = 0 }) => (
-  <>
-    {items.map(({ label, to, Icon, soon, anchor, notification }) => (
-      soon ? (
-        <span className="workspace-link is-disabled" key={label} aria-disabled="true">
-          <Icon size={17} aria-hidden="true" />
-          <span>{label}</span>
-          <small>Coming soon</small>
-        </span>
-      ) : anchor ? (
-        <Link to={to} className="workspace-link" key={label} onClick={onNavigate}>
-          <Icon size={17} aria-hidden="true" />
-          <span>{label}</span>
-          {notification && notificationCount > 0 && (
-            <span className="workspace-link-notification-count">{notificationCount > 99 ? '99+' : notificationCount}</span>
-          )}
-        </Link>
-      ) : (
-        <NavLink
-          to={to}
-          key={label}
-          end={to === '/dashboard'}
-          className={({ isActive }) => `workspace-link${isActive ? ' is-active' : ''}`}
-          onClick={onNavigate}
-        >
-          <Icon size={17} aria-hidden="true" />
-          <span>{label}</span>
-          {notification && notificationCount > 0 && (
-            <span className="workspace-link-notification-count">{notificationCount > 99 ? '99+' : notificationCount}</span>
-          )}
-        </NavLink>
-      )
-    ))}
-  </>
-)
+  const baseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+  return `${baseUrl}/${path.replace(/^\/+/, '')}`
+}
 
 const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const navigate = useNavigate()
@@ -117,6 +38,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const [menuOpen, setMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
   const [session, setSession] = useState(getSession)
+  const [profileImageFailed, setProfileImageFailed] = useState(false)
   const [adminNotifications, setAdminNotifications] = useState({ total: 0, recent: [] })
   const [accountNotifications, setAccountNotifications] = useState({ notifications: [], unreadCount: 0 })
   const [notificationsLoading, setNotificationsLoading] = useState(false)
@@ -132,8 +54,6 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const role = session?.role || 'user'
   const notificationCount = adminNotifications.total
   const isAccountRole = role === 'user' || role === 'seller'
-  const workspaceNotificationCount = isAccountRole ? accountNotifications.unreadCount : notificationCount
-  const workspaceItems = role === 'admin' ? adminLinks : role === 'seller' ? sellerLinks : buyerLinks
   const profilePath = role === 'user' ? '/account' : role === 'seller' ? '/seller/profile' : '/profile'
   const dismissAccountToast = useCallback(() => setAccountToast(null), [])
   const openAccountNotification = useCallback(async (notification) => {
@@ -172,6 +92,10 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
       window.removeEventListener('storage', refreshSession)
     }
   }, [])
+
+  useEffect(() => {
+    setProfileImageFailed(false)
+  }, [session?.profileImage])
 
   useEffect(() => {
     if (role !== 'admin' || !token) {
@@ -519,11 +443,12 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
               </NavLink>
               <details className="workspace-menu" ref={workspaceRef}>
                 <summary>
-                  {session.profileImage ? (
+                  {session.profileImage && !profileImageFailed ? (
                     <img
                       className="user-avatar-image"
-                      src={`${import.meta.env.VITE_API_URL}${session.profileImage}`}
+                      src={imageUrl(session.profileImage)}
                       alt=""
+                      onError={() => setProfileImageFailed(true)}
                     />
                   ) : (
                     <span className="user-avatar" aria-hidden="true">{(name || 'U').slice(0, 1).toUpperCase()}</span>
@@ -531,8 +456,6 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
                   <span className="workspace-name">{name || 'Account'}</span>
                 </summary>
                 <div className="workspace-popover">
-                  <p className="workspace-caption">{role === 'admin' ? 'Administrator' : role === 'seller' ? 'Seller workspace' : 'Buyer account'}</p>
-                  <WorkspaceLinks items={workspaceItems} notificationCount={workspaceNotificationCount} />
                   <Link to={profilePath} className="workspace-link">
                     <UserRound size={17} aria-hidden="true" />
                     <span>Profile</span>
@@ -576,8 +499,6 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
 
           {token ? (
             <div className="mobile-workspace">
-              <p className="workspace-caption">{role === 'admin' ? 'Administrator' : role === 'seller' ? 'Seller workspace' : 'Buyer account'}</p>
-              <WorkspaceLinks items={workspaceItems} onNavigate={closeMenu} notificationCount={workspaceNotificationCount} />
               <NavLink to={profilePath} className="workspace-link" onClick={closeMenu}>
                 <UserRound size={17} aria-hidden="true" />
                 <span>Profile</span>

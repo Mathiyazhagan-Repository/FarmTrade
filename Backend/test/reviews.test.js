@@ -255,7 +255,13 @@ test("seller review history returns ratings and only approved seller feedback", 
     replaceMethod(TransactionReview, "find", (filter) => {
         reviewFilter = filter;
         return leanQuery([sampleReview({
-            buyer: { _id: buyerId, name: "Asha" },
+            buyer: {
+                _id: buyerId,
+                name: "Asha Buyer",
+                profileImage: "/uploads/asha.jpg",
+                email: "asha@example.com",
+                phone: "+919876543210"
+            },
             seller: { _id: sellerId, name: "Ravi" },
             animal: {
                 _id: animalId,
@@ -286,7 +292,13 @@ test("seller review history returns ratings and only approved seller feedback", 
     assert.deepEqual(reviewFilter, { seller: sellerId });
     assert.equal(res.body.data.averageRating, 4.5);
     assert.equal(res.body.data.reviewCount, 2);
-    assert.equal(res.body.data.reviews[0].reviewerLabel, "Verified buyer");
+    assert.equal(res.body.data.reviews[0].reviewerLabel, "Asha Buyer");
+    assert.deepEqual(res.body.data.reviews[0].reviewer, {
+        name: "Asha Buyer",
+        profileImage: "/uploads/asha.jpg"
+    });
+    assert.equal("email" in res.body.data.reviews[0].reviewer, false);
+    assert.equal("phone" in res.body.data.reviews[0].reviewer, false);
     assert.equal(res.body.data.reviews[0].animal.title, "Healthy goat");
     assert.equal(res.body.data.reviews[0].animal.category, "Goat");
     assert.equal(res.body.data.reviews[0].animal.image, "/uploads/healthy-goat.jpg");
@@ -300,6 +312,11 @@ test("listing review history returns only reviews for the requested animal", asy
     replaceMethod(TransactionReview, "find", (filter) => {
         reviewFilter = filter;
         return leanQuery([sampleReview({
+            buyer: {
+                _id: buyerId,
+                name: "Asha Buyer",
+                profileImage: "/uploads/asha.jpg"
+            },
             seller: { _id: sellerId, name: "Ravi" },
             animal: {
                 _id: animalId,
@@ -326,6 +343,7 @@ test("listing review history returns only reviews for the requested animal", asy
     assert.equal(summaryPipeline[0].$match.animal.toString(), animalId);
     assert.equal(res.body.data.reviews[0].animal.title, "Healthy goat");
     assert.equal(res.body.data.reviews[0].animal.image, "/uploads/healthy-goat.jpg");
+    assert.equal(res.body.data.reviews[0].reviewer.name, "Asha Buyer");
     assert.equal(res.body.data.averageRating, 4.5);
     assert.equal(res.body.data.reviewCount, 1);
 });

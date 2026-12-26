@@ -10,6 +10,14 @@ const imageSource = (image) => (
 )
 
 const VerifiedReviewCard = ({ review, animalDetails }) => {
+  const reviewerName = review.reviewer?.name || review.reviewerLabel || 'Verified buyer'
+  const reviewerImage = imageSource(review.reviewer?.profileImage)
+  const reviewerInitials = reviewerName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((name) => name[0].toUpperCase())
+    .join('')
   const animal = {
     ...animalDetails,
     ...review.animal,
@@ -22,12 +30,14 @@ const VerifiedReviewCard = ({ review, animalDetails }) => {
       <div className="verified-review-copy">
         <div className="verified-review-top">
           <div className="verified-review-author">
-            <span className="verified-review-author-mark" aria-hidden="true">
-              <BadgeCheck size={20} />
+            <span className="verified-review-author-mark">
+              {reviewerImage
+                ? <img src={reviewerImage} alt={`${reviewerName} profile`} loading="lazy" />
+                : <span aria-hidden="true">{reviewerInitials}</span>}
             </span>
             <div>
-              <strong>{review.reviewerLabel || 'Verified buyer'}</strong>
-              <span>Confirmed transaction</span>
+              <strong>{reviewerName}</strong>
+              <span><BadgeCheck size={14} aria-hidden="true" /> Verified buyer</span>
             </div>
           </div>
           <span className="verified-review-rating" aria-label={`${review.rating} out of 5 stars`}>

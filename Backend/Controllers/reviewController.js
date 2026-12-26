@@ -56,6 +56,19 @@ const serializeReview = (review) => {
     };
 };
 
+const serializePublicReview = (review) => {
+    const buyer = review.buyer && typeof review.buyer === "object" ? review.buyer : null;
+    const serialized = serializeReview(review);
+    return {
+        ...serialized,
+        reviewerLabel: buyer?.name || serialized.reviewerLabel,
+        reviewer: {
+            name: buyer?.name || "",
+            profileImage: buyer?.profileImage || ""
+        }
+    };
+};
+
 const isVerifiedCompletion = (request) => Boolean(
     request.status === "completed" &&
     request.completionConfirmations?.buyerConfirmedAt &&
@@ -178,6 +191,7 @@ export const getSellerReviews = async (req, res) => {
         const [reviews, total, ratingSummaries] = await Promise.all([
             TransactionReview.find({ seller: seller._id })
                 .populate("seller", "name sellerApplication.businessName")
+                .populate("buyer", "name profileImage")
                 .populate("animal", "title")
                 .sort({ createdAt: -1, _id: -1 })
                 .skip((pagination.page - 1) * pagination.limit)
@@ -193,7 +207,7 @@ export const getSellerReviews = async (req, res) => {
         return res.status(200).json({
             success: true,
             data: {
-                reviews: reviews.map(serializeReview),
+                reviews: reviews.map(serializePublicReview),
                 ...summary,
                 page: pagination.page,
                 limit: pagination.limit,
@@ -220,6 +234,7 @@ export const getAnimalReviews = async (req, res) => {
         const [reviews, total, summaries] = await Promise.all([
             TransactionReview.find(filter)
                 .populate("seller", "name sellerApplication.businessName")
+                .populate("buyer", "name profileImage")
                 .populate("animal", "title category image images")
                 .sort({ createdAt: -1, _id: -1 })
                 .skip((pagination.page - 1) * pagination.limit)
@@ -240,7 +255,7 @@ export const getAnimalReviews = async (req, res) => {
         return res.status(200).json({
             success: true,
             data: {
-                reviews: reviews.map(serializeReview),
+                reviews: reviews.map(serializePublicReview),
                 averageRating: averageRating == null
                     ? null
                     : Math.round(averageRating * 10) / 10,

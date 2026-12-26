@@ -32,7 +32,7 @@ const orderSteps = (method, status) => {
   if (method === 'pickup') return ['new', 'processing', 'ready_for_pickup', 'completed']
   if (method === 'local_transport') return ['new', 'processing', 'ready_for_pickup', 'in_transit', 'completed']
   if (method === 'delivery') return ['new', 'processing', 'in_transit', 'completed']
-  if (status === 'completed') return ['new', 'processing', 'completed']
+  if (status === 'completed') return ['new', 'completed']
   return ['new', 'processing']
 }
 
@@ -42,6 +42,14 @@ const stepLabels = {
   ready_for_pickup: 'Ready for pickup',
   in_transit: 'In transit',
   completed: 'Both confirmed',
+}
+
+const requestHistoryLabels = {
+  accepted: 'Request accepted',
+  awaiting_payment: 'Awaiting direct payment',
+  confirmed: 'Request confirmed',
+  completed: 'Both parties confirmed completion',
+  cancelled: 'Request cancelled',
 }
 
 const SellerOrderDetails = () => {
@@ -180,6 +188,13 @@ const SellerOrderDetails = () => {
     )
   }
 
+  const fulfillmentHistory = order.fulfillmentHistory || []
+  const historyEntries = fulfillmentHistory.length
+    ? fulfillmentHistory
+    : (Array.isArray(order.statusHistory) ? order.statusHistory : []).filter((entry) => (
+      Object.hasOwn(requestHistoryLabels, entry.status)
+    ))
+  const showingRequestHistory = fulfillmentHistory.length === 0 && historyEntries.length > 0
   const image = imageSource(order.animal?.image || order.animal?.images?.[0])
   const status = order.fulfillmentStatus
   const progressWidth = status === 'cancelled' ? 0 : `${progress}%`
@@ -283,7 +298,7 @@ const SellerOrderDetails = () => {
                 <span className="seller-order-panel-icon is-wheat"><Truck size={18} aria-hidden="true" /></span>
                 <div>
                   <h2 id="seller-order-fulfillment-heading">Fulfillment details</h2>
-                  <p>Choose how the livestock will be handed over.</p>
+                  <p>{isActive ? 'Choose how the livestock will be handed over.' : 'Review the handover details recorded for this order.'}</p>
                 </div>
               </div>
               <form className="seller-order-form" onSubmit={saveOrderDetails}>
@@ -293,7 +308,9 @@ const SellerOrderDetails = () => {
                     label="Handover method"
                     hint={isEditable
                       ? 'Select pickup or transport before starting fulfillment.'
-                      : 'Handover method is fixed after processing begins.'}
+                      : order.fulfillmentMethod
+                        ? 'Handover method is fixed after processing begins.'
+                        : 'Not recorded for this older request.'}
                   >
                     <select
                       id="seller-order-method"
@@ -305,7 +322,7 @@ const SellerOrderDetails = () => {
                       }}
                       disabled={!isEditable || saving}
                     >
-                      <option value="">Choose a method</option>
+                      <option value="">{isActive ? 'Choose a method' : 'Not recorded'}</option>
                       <option value="pickup">Buyer pickup</option>
                       <option value="local_transport">Local transport</option>
                       <option value="delivery">Seller-arranged delivery</option>
@@ -397,6 +414,11 @@ const SellerOrderDetails = () => {
                     Do not mark this order complete here. Both parties must confirm completion on the purchase request.
                   </p>
                 )}
+                {!isActive && !order.fulfillmentMethod && (
+                  <p className="seller-order-form-hint" role="status">
+                    This older order is read-only. Its handover method and detailed fulfillment steps were not recorded.
+                  </p>
+                )}
               </form>
             </section>
 
@@ -405,26 +427,35 @@ const SellerOrderDetails = () => {
                 <span className="seller-order-panel-icon"><Clock3 size={18} aria-hidden="true" /></span>
                 <div>
                   <h2 id="seller-order-history-heading">Order history</h2>
-                  <p>Fulfillment changes recorded for this request.</p>
+                  <p>{showingRequestHistory
+                    ? 'Earlier purchase-request events are shown for this older order.'
+                    : 'Fulfillment changes recorded for this request.'}</p>
                 </div>
               </div>
-              {order.fulfillmentHistory?.length ? (
+              {historyEntries.length ? (
                 <ol className="seller-order-history">
-                  {[...order.fulfillmentHistory].reverse().map((entry, index) => (
-                    <li key={`${entry.status}-${entry.createdAt || index}`}>
+                  {[...historyEntries].reverse().map((entry, index) => (
+                    <li key={`${entry.status}-${entry.createdAt || index}-${index}`}>
                       <span className={`seller-order-history-dot seller-order-status-${entry.status}`} aria-hidden="true">
                         {index === 0 && <Check size={12} />}
                       </span>
                       <div>
-                        <div><strong>{sellerOrderStatusLabels[entry.status] || 'Order updated'}</strong><time dateTime={entry.createdAt}>{formatEnquiryDate(entry.createdAt, true)}</time></div>
-                        <p>{entry.actorRole === 'seller' ? 'Seller update' : 'Buyer update'}</p>
+                        <div>
+                          <strong>{showingRequestHistory
+                            ? requestHistoryLabels[entry.status]
+                            : sellerOrderStatusLabels[entry.status] || 'Order updated'}</strong>
+                          <time dateTime={entry.createdAt}>{formatEnquiryDate(entry.createdAt, true)}</time>
+                        </div>
+                        <p>{entry.actorRole === 'seller'
+                          ? 'Seller update'
+                          : entry.actorRole === 'buyer' ? 'Buyer update' : 'Purchase request update'}</p>
                         {entry.message && <blockquote>{entry.message}</blockquote>}
                       </div>
                     </li>
                   ))}
                 </ol>
               ) : (
-                <p className="seller-order-history-empty">Order history is not available for this older request.</p>
+                <p className="seller-order-history-empty">No order history was recorded for this request.</p>
               )}
             </section>
           </div>
@@ -435,7 +466,7 @@ const SellerOrderDetails = () => {
               <dl>
                 <div><dt>Order reference</dt><dd>{order.reference}</dd></div>
                 <div><dt>Request received</dt><dd>{formatEnquiryDate(order.createdAt)}</dd></div>
-                <div><dt>Handover</dt><dd>{sellerOrderMethodLabels[order.fulfillmentMethod] || 'Not selected'}</dd></div>
+                <div><dt>Handover</dt><dd>{sellerOrderMethodLabels[order.fulfillmentMethod] || (isActive ? 'Not selected' : 'Not recorded')}</dd></div>
                 <div><dt>Agreed amount</dt><dd>{order.agreedAmount ? formatCurrency(order.agreedAmount) : 'Not recorded'}</dd></div>
                 <div><dt>Payment</dt><dd><span className="seller-order-payment-status">Off-platform · unverified</span></dd></div>
               </dl>
