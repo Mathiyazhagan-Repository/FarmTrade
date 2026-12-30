@@ -1184,10 +1184,32 @@ export const updateSellerAnimal = async (req, res) => {
         const primary = parsePrimaryImageIndex(req.body?.primaryImageIndex, nextImages.length);
         if (primary.error) return rejectUploadedListing(res, files, 400, primary.error);
         const saveAsDraft = req.body?.saveAsDraft === "true";
+        const changedFields = Object.keys(parsed.input).filter((field) => {
+            const previousValue = animal[field];
+            const nextValue = parsed.input[field];
+            const normalizeValue = (value) => value === undefined || value === null ? "" : String(value);
+            return normalizeValue(previousValue) !== normalizeValue(nextValue);
+        });
+        const imagesUnchanged = nextImages.length === currentImages.length &&
+            nextImages.every((image, index) => image === currentImages[index]) &&
+            nextImages[primary.index] === animal.image;
+        const inventoryOnlyUpdate = animal.reviewStatus === "approved" &&
+            !saveAsDraft &&
+            changedFields.length === 1 &&
+            changedFields[0] === "quantity" &&
+            imagesUnchanged;
+        const restoredFromReserved = inventoryOnlyUpdate &&
+            animal.availability === "reserved" &&
+            parsed.input.quantity > (animal.quantity ?? 0);
         Object.assign(animal, parsed.input, {
             images: nextImages,
             image: nextImages[primary.index],
-            reviewStatus: saveAsDraft ? "draft" : "pending"
+            ...(restoredFromReserved ? { availability: "available" } : {}),
+            reviewStatus: saveAsDraft
+                ? "draft"
+                : inventoryOnlyUpdate
+                    ? animal.reviewStatus
+                    : "pending"
         });
         await animal.save();
 
@@ -1200,7 +1222,13 @@ export const updateSellerAnimal = async (req, res) => {
             "updating"
         );
         const message = warning || (
-            saveAsDraft ? "Listing saved as a draft." : "Listing updated and submitted for review."
+            saveAsDraft
+                ? "Listing saved as a draft."
+                : inventoryOnlyUpdate
+                    ? restoredFromReserved
+                        ? "Quantity updated and listing is available again."
+                        : "Quantity updated."
+                    : "Listing updated and submitted for review."
         );
         const responseMessage = notificationDelivered
             ? message

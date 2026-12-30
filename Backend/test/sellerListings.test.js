@@ -274,6 +274,41 @@ test("seller edits are owner-scoped and an edit returns the listing to review", 
     assert.equal(animal.reviewStatus, "pending");
 });
 
+test("restocking an approved reserved listing restores marketplace availability without review", async () => {
+    const animal = {
+        _id: listingId,
+        seller: sellerId,
+        title: "Healthy goat",
+        image: "/uploads/current.png",
+        images: ["/uploads/current.png"],
+        quantity: 0,
+        availability: "reserved",
+        reviewStatus: "approved",
+        async save() {}
+    };
+    replaceMethod(Animal, "findOne", async () => animal);
+
+    const res = response();
+    await updateSellerAnimal({
+        params: { id: listingId },
+        user: { id: sellerId },
+        body: {
+            title: "Healthy goat",
+            quantity: "20",
+            existingImages: JSON.stringify(["/uploads/current.png"]),
+            imageOrder: JSON.stringify([{ type: "existing", url: "/uploads/current.png" }]),
+            primaryImageIndex: "0",
+            saveAsDraft: "false"
+        }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(animal.quantity, 20);
+    assert.equal(animal.availability, "available");
+    assert.equal(animal.reviewStatus, "approved");
+    assert.match(res.body.message, /available again/i);
+});
+
 test("seller edits preserve mixed upload order and keep the selected photo as primary", async () => {
     const animal = {
         _id: listingId,
