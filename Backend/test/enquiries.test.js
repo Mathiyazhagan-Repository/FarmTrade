@@ -767,6 +767,8 @@ test("seller purchase-request lists filter, search, paginate, and scope records 
                 sellerResponse: "",
                 sellerTerms: "",
                 status: "pending",
+                fulfillmentMethod: "delivery",
+                deliveryFee: null,
                 statusHistory: [],
                 requestedQuantity: 2,
                 offeredAmount: 16000,
@@ -793,6 +795,7 @@ test("seller purchase-request lists filter, search, paginate, and scope records 
     assert.equal(res.body.data.length, 1);
     assert.equal(res.body.data[0].requestedQuantity, 2);
     assert.equal(res.body.data[0].offeredAmount, 16000);
+    assert.equal(res.body.data[0].fulfillmentMethod, "delivery");
     assert.equal(res.body.data[0].buyer.email, "asha@example.com");
 });
 

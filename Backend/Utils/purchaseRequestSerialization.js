@@ -35,6 +35,7 @@ export const serializePurchaseRequest = (purchaseRequest) => {
         negotiationExpiresAt: data.negotiationExpiresAt || null,
         deliveryAddress: data.deliveryAddress || null,
         deliveryFee: data.deliveryFee ?? null,
+        fulfillmentMethod: data.fulfillmentMethod || null,
         paymentMethod: data.paymentMethod || null,
         demoPaymentStatus: data.demoPaymentStatus || "not_started",
         demoPaymentCompletedAt: data.demoPaymentCompletedAt || null,

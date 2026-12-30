@@ -16412,6 +16412,28 @@ h2,
   color: var(--color-ink);
 }
 
+.purchase-delivery-quote {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #d5e0d1;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.purchase-delivery-quote h3 {
+  margin: 0 0 4px;
+  color: var(--color-pine);
+  font-size: 15px;
+}
+
+.purchase-delivery-quote p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .purchase-negotiation-deadline,
 .purchase-demo-status {
   margin: 0;

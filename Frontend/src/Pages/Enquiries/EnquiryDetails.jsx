@@ -622,6 +622,35 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
                   <span>{enquiry.deliveryAddress.phone}</span>
                 </address>
               )}
+              {isPurchaseRequest &&
+                viewer === 'seller' &&
+                canSellerUpdate &&
+                enquiry.fulfillmentMethod === 'delivery' &&
+                ['pending', 'responded'].includes(enquiry.status) && (
+                  <div className="purchase-delivery-quote">
+                    <div>
+                      <h3>Quote the delivery fee</h3>
+                      <p>This amount will be shown to the buyer before they continue. Enter 0 if delivery is free.</p>
+                    </div>
+                    <FormField
+                      id="purchase-seller-delivery-fee"
+                      label="Delivery fee (₹)"
+                      hint="Required before you can accept this delivery request."
+                    >
+                      <input
+                        id="purchase-seller-delivery-fee"
+                        className="form-control"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={sellerDeliveryFee}
+                        onChange={(event) => setSellerDeliveryFee(event.target.value)}
+                        disabled={saving}
+                      />
+                    </FormField>
+                  </div>
+                )}
               {enquiry.requestType === 'negotiation' && enquiry.negotiationExpiresAt && ['pending', 'responded'].includes(enquiry.status) && (
                 <p className="purchase-negotiation-deadline">Negotiation closes {formatEnquiryDate(enquiry.negotiationExpiresAt, true)}.</p>
               )}
@@ -832,24 +861,6 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
                       disabled={enquiry.requestType === 'direct_purchase' || saving}
                     />
                   </FormField>
-                  {enquiry.fulfillmentMethod === 'delivery' && (
-                    <FormField
-                      id="purchase-seller-delivery-fee"
-                      label="Delivery fee (₹)"
-                      hint="Quote the delivery cost for the buyer’s saved address. Enter 0 if delivery is free."
-                    >
-                      <input
-                        id="purchase-seller-delivery-fee"
-                        className="form-control"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={sellerDeliveryFee}
-                        onChange={(event) => setSellerDeliveryFee(event.target.value)}
-                        disabled={saving}
-                      />
-                    </FormField>
-                  )}
                 </div>
               )}
               <div className="enquiry-action-buttons">
