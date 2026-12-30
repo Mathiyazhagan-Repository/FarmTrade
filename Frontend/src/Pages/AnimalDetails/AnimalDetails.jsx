@@ -124,6 +124,53 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
     }
   }, [])
 
+  const resumePurchase = location.state?.resumePurchase
+
+  useEffect(() => {
+    if (!resumePurchase || resumePurchase.animalId !== id) return
+
+    setPurchaseMode(resumePurchase.purchaseMode || 'direct_purchase')
+    setFulfillmentMethod('delivery')
+    setPaymentMethod(resumePurchase.paymentMethod || 'demo_online')
+    setPurchaseQuantity(resumePurchase.purchaseQuantity || '')
+    setOfferedAmount(resumePurchase.offeredAmount || '')
+    setEnquiryMessage(resumePurchase.enquiryMessage || '')
+    setDeliveryAddressId(resumePurchase.deliveryAddressId || '')
+    setAddresses([])
+    setAddressesLoaded(false)
+    setAddressLoading(true)
+    setActionError('')
+    setEnquiryOpen(true)
+
+    let active = true
+    api.get('/api/users/me/addresses')
+      .then((response) => {
+        if (!active) return
+        const savedAddresses = response.data.data
+        setAddresses(savedAddresses)
+        setAddressesLoaded(true)
+        if (!savedAddresses.some((address) => address.id === resumePurchase.deliveryAddressId)) {
+          const defaultAddress = savedAddresses.find((address) => address.isDefault)
+          setDeliveryAddressId(defaultAddress?.id || '')
+        }
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setAddressesLoaded(true)
+        setActionError(requestError.response?.data?.message || 'Your saved delivery addresses could not be loaded.')
+      })
+      .finally(() => {
+        if (active) {
+          setAddressLoading(false)
+          navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state: null })
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [id, location.hash, location.pathname, location.search, navigate, resumePurchase])
+
   const images = useMemo(() => [...new Set([animal?.image, ...(animal?.images || [])].filter(Boolean))]
     .map((image) => image.startsWith('http') ? image : `${import.meta.env.VITE_API_URL}${image}`), [animal?.image, animal?.images])
 
@@ -491,7 +538,23 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
                 ))}
               </select>
               {!addressLoading && addresses.length === 0 && (
-                <Link className="purchase-flow-address-link" to="/account/addresses" onClick={() => setEnquiryOpen(false)}>
+                <Link
+                  className="purchase-flow-address-link"
+                  to="/account/addresses"
+                  state={{
+                    returnTo: `${location.pathname}${location.search}${location.hash}`,
+                    resumePurchase: {
+                      animalId: id,
+                      purchaseMode,
+                      paymentMethod,
+                      purchaseQuantity,
+                      offeredAmount,
+                      enquiryMessage,
+                      deliveryAddressId,
+                    },
+                  }}
+                  onClick={() => setEnquiryOpen(false)}
+                >
                   Add a delivery address
                 </Link>
               )}

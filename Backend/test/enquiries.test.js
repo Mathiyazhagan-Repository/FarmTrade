@@ -193,6 +193,7 @@ test("direct pickup orders reserve only requested stock and snapshot a listed-pr
     let created;
     let inventoryFilter;
     let inventoryPipeline;
+    let inventoryOptions;
     replaceMethod(Animal, "findOne", () => selectQuery({
         _id: animalId,
         seller: sellerId,
@@ -203,9 +204,10 @@ test("direct pickup orders reserve only requested stock and snapshot a listed-pr
         quantity: 4
     }));
     replaceMethod(PurchaseRequest, "findOne", () => selectQuery(null));
-    replaceMethod(Animal, "findOneAndUpdate", async (filter, update) => {
+    replaceMethod(Animal, "findOneAndUpdate", async (filter, update, options) => {
         inventoryFilter = filter;
         inventoryPipeline = update;
+        inventoryOptions = options;
         return { _id: animalId };
     });
     replaceMethod(PurchaseRequest, "create", async (input) => {
@@ -243,6 +245,7 @@ test("direct pickup orders reserve only requested stock and snapshot a listed-pr
         $or: [{ quantity: { $gte: 2 } }]
     });
     assert.equal(inventoryPipeline[0].$set.quantity.$subtract[1], 2);
+    assert.deepEqual(inventoryOptions, { returnDocument: "after", updatePipeline: true });
 });
 
 test("direct orders reject a stock race without creating an order", async () => {
@@ -341,6 +344,63 @@ test("delivery orders snapshot the buyer address and do not invent a delivery fe
     });
     assert.equal(created.deliveryFee, undefined);
     assert.equal(created.demoPaymentStatus, "cash_due_at_handover");
+});
+
+test("delivery orders with demo checkout reserve stock and keep payment explicitly unverified", async () => {
+    let created;
+    const savedAddress = {
+        fullName: "Asha Buyer",
+        phone: "+919876543210",
+        addressLine: "12 Farm Road",
+        locality: "Green Village",
+        city: "Madurai",
+        district: "Madurai",
+        state: "Tamil Nadu",
+        pinCode: "625001",
+        landmark: ""
+    };
+    replaceMethod(Animal, "findOne", () => selectQuery({
+        _id: animalId,
+        seller: sellerId,
+        title: "Healthy goat",
+        price: 5000,
+        priceUnit: "animal",
+        quantity: 3
+    }));
+    replaceMethod(PurchaseRequest, "findOne", () => selectQuery(null));
+    replaceMethod(User, "findById", () => ({
+        select: async () => ({
+            addresses: {
+                id: (addressId) => addressId === "ffffffffffffffffffffffff" ? savedAddress : null
+            }
+        })
+    }));
+    replaceMethod(Animal, "findOneAndUpdate", async () => ({ _id: animalId }));
+    replaceMethod(PurchaseRequest, "create", async (input) => {
+        created = { _id: enquiryId, ...input, createdAt: new Date(), updatedAt: new Date() };
+        return created;
+    });
+
+    const res = response();
+    await createEnquiry({
+        params: {},
+        body: {
+            animalId,
+            requestType: "direct_purchase",
+            requestedQuantity: 1,
+            fulfillmentMethod: "delivery",
+            deliveryAddressId: "ffffffffffffffffffffffff",
+            paymentMethod: "demo_online"
+        },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 201);
+    assert.equal(created.fulfillmentMethod, "delivery");
+    assert.equal(created.paymentMethod, "demo_online");
+    assert.equal(created.demoPaymentStatus, "not_started");
+    assert.equal(created.inventoryReserved, true);
+    assert.equal(created.deliveryFee, undefined);
 });
 
 test("seller must quote delivery fee before accepting a delivery order", async () => {

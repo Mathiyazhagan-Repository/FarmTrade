@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
 import { normalizePhone } from '../../Utils/authValidation'
 import Button from '../../Components/UI/Button'
@@ -32,6 +33,8 @@ const addressFields = [
 ]
 
 const AddressesPage = () => {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [addresses, setAddresses] = useState([])
   const [loading, setLoading] = useState(true)
   const [editorOpen, setEditorOpen] = useState(false)
@@ -149,6 +152,18 @@ const AddressesPage = () => {
       setNotice(response.data.message)
       closeEditor()
       await loadAddresses()
+      const { returnTo, resumePurchase } = location.state || {}
+      if (!editingId && returnTo?.startsWith('/details/') && resumePurchase?.animalId) {
+        navigate(returnTo, {
+          replace: true,
+          state: {
+            resumePurchase: {
+              ...resumePurchase,
+              deliveryAddressId: response.data.data.id,
+            },
+          },
+        })
+      }
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to save this address.')
     } finally {

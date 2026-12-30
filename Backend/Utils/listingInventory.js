@@ -21,7 +21,7 @@ export const reserveListingQuantity = async (animalId, quantity) => {
                 }
             }
         }],
-        { new: true }
+        { returnDocument: "after", updatePipeline: true }
     );
 };
 
@@ -37,6 +37,7 @@ export const releaseListingQuantity = async (animalId, quantity) => {
                     $cond: [{ $eq: ["$availability", "reserved"] }, "available", "$availability"]
                 }
             }
-        }]
+        }],
+        { updatePipeline: true }
     );
 };

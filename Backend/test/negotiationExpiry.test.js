@@ -37,14 +37,16 @@ test("expired three-day negotiations close, release reserved stock, and notify b
     let updateFilter;
     let updateDocument;
     let inventoryUpdate;
+    let inventoryOptions;
     let notificationOperations;
     replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, update) => {
         updateFilter = filter;
         updateDocument = update;
         return { ...request, status: "closed", inventoryReserved: false };
     });
-    replaceMethod(Animal, "updateOne", async (_filter, update) => {
+    replaceMethod(Animal, "updateOne", async (_filter, update, options) => {
         inventoryUpdate = update;
+        inventoryOptions = options;
     });
     replaceMethod(Notification, "bulkWrite", async (operations) => {
         notificationOperations = operations;
@@ -63,6 +65,7 @@ test("expired three-day negotiations close, release reserved stock, and notify b
     assert.equal(updateDocument.$set.inventoryReserved, false);
     assert.equal(updateDocument.$push.statusHistory.actorRole, "system");
     assert.equal(inventoryUpdate[0].$set.quantity.$add[1], 2);
+    assert.deepEqual(inventoryOptions, { updatePipeline: true });
     assert.equal(notificationOperations.length, 2);
     assert.equal(notificationOperations[0].updateOne.filter.user, buyerId);
     assert.equal(notificationOperations[1].updateOne.filter.user, sellerId);
