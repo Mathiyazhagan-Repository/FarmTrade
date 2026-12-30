@@ -1193,7 +1193,7 @@ export const updateSellerAnimal = async (req, res) => {
         const imagesUnchanged = nextImages.length === currentImages.length &&
             nextImages.every((image, index) => image === currentImages[index]) &&
             nextImages[primary.index] === animal.image;
-        const inventoryOnlyUpdate = animal.reviewStatus === "approved" &&
+        const inventoryOnlyUpdate = (!animal.reviewStatus || animal.reviewStatus === "approved") &&
             !saveAsDraft &&
             changedFields.length === 1 &&
             changedFields[0] === "quantity" &&
@@ -1208,7 +1208,7 @@ export const updateSellerAnimal = async (req, res) => {
             reviewStatus: saveAsDraft
                 ? "draft"
                 : inventoryOnlyUpdate
-                    ? animal.reviewStatus
+                    ? animal.reviewStatus || "approved"
                     : "pending"
         });
         await animal.save();

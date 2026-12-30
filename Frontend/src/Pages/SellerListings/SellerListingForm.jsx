@@ -115,6 +115,7 @@ const SellerListingForm = () => {
   const [error, setError] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [dragActive, setDragActive] = useState(false)
+  const originalListingRef = useRef(null)
   const replacePhotoInputRefs = useRef(new Map())
   const photoIdCounter = useRef(0)
 
@@ -141,7 +142,15 @@ const SellerListingForm = () => {
         const animal = animalResponse.data.data
         const images = [...new Set([...(animal.images || []), animal.image].filter(Boolean))]
         const items = images.map((url, index) => ({ id: `existing-${index}`, type: 'existing', value: url }))
-        setFormData(asListingFormData(animal))
+        const initialFormData = asListingFormData(animal)
+        originalListingRef.current = {
+          formData: initialFormData,
+          images,
+          primaryImage: animal.image,
+          availability: animal.availability,
+          reviewStatus: animal.reviewStatus,
+        }
+        setFormData(initialFormData)
         setGalleryItems(items)
         setPrimaryImageId(items[images.indexOf(animal.image)]?.id || items[0]?.id || null)
       }
@@ -325,6 +334,28 @@ const SellerListingForm = () => {
     .join(', ') || formData.location
   const pinCodePreview = formData.pinCode ? `PIN ${formData.pinCode}` : ''
   const hasStructuredLocation = [formData.state, formData.district, formData.cityOrVillage].some(Boolean)
+  const originalListing = originalListingRef.current
+  const quantityChangedFields = originalListing
+    ? Object.keys(formData).filter((field) => {
+      if (['location', 'availability'].includes(field)) return false
+      if (!hasStructuredLocation && ['state', 'district', 'cityOrVillage', 'pinCode'].includes(field)) return false
+      return String(formData[field] ?? '') !== String(originalListing.formData[field] ?? '')
+    })
+    : []
+  const imagesUnchanged = originalListing &&
+    galleryItems.length === originalListing.images.length &&
+    galleryItems.every((item, index) => item.type === 'existing' && item.value === originalListing.images[index]) &&
+    primaryImage?.value === originalListing.primaryImage
+  const isQuantityOnlyUpdate = editing &&
+    (!originalListing?.reviewStatus || originalListing.reviewStatus === 'approved') &&
+    quantityChangedFields.length === 1 &&
+    quantityChangedFields[0] === 'quantity' &&
+    imagesUnchanged
+  const isQuantityOnlyEditOfPendingListing = editing &&
+    originalListing?.reviewStatus === 'pending' &&
+    quantityChangedFields.length === 1 &&
+    quantityChangedFields[0] === 'quantity' &&
+    imagesUnchanged
 
   return (
     <div className="dashboard-shell">
@@ -667,8 +698,14 @@ const SellerListingForm = () => {
         </div>
         <Modal
           open={previewOpen}
-          title="Review your listing"
-          description="Check the details buyers will see before you submit."
+          title={isQuantityOnlyUpdate ? 'Confirm stock update' : 'Review your listing'}
+          description={isQuantityOnlyUpdate
+            ? originalListing.availability === 'reserved'
+              ? 'This restock will make your approved listing available to buyers immediately.'
+              : 'Your quantity change will appear on the approved listing without admin review.'
+            : isQuantityOnlyEditOfPendingListing
+              ? 'This listing is already pending admin review. A quantity change will not publish it until that review is complete.'
+              : 'Check the details buyers will see before you submit.'}
           onClose={closePreview}
           centered
           wide
@@ -739,13 +776,17 @@ const SellerListingForm = () => {
           )}
           <div className="seller-listing-review-actions">
             <Button type="button" variant="secondary" onClick={closePreview} disabled={saving}>Back to editing</Button>
-            <Button type="button" variant="secondary" onClick={() => submitListing(true)} disabled={saving}>
-              {saving && savingAsDraft ? 'Saving draft…' : 'Save as draft'}
-            </Button>
+            {!isQuantityOnlyUpdate && (
+              <Button type="button" variant="secondary" onClick={() => submitListing(true)} disabled={saving}>
+                {saving && savingAsDraft ? 'Saving draft…' : 'Save as draft'}
+              </Button>
+            )}
             <Button type="button" onClick={() => submitListing(false)} disabled={saving}>
               {saving && !savingAsDraft
-                ? 'Submitting…'
-                : editing ? 'Save changes for review' : 'Submit for review'}
+                ? isQuantityOnlyUpdate ? 'Updating quantity…' : 'Submitting…'
+                : isQuantityOnlyUpdate
+                  ? 'Update quantity now'
+                  : editing ? 'Save changes for review' : 'Submit for review'}
             </Button>
           </div>
         </Modal>
