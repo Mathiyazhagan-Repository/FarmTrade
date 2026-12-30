@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
 import Notification from "../Models/Notification.js";
-import { publishNotifications } from "../Utils/notifications.js";
+import {
+    publishNotifications,
+    subscribeToNotificationUpdates
+} from "../Utils/notifications.js";
 import { syncSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
 
 const serializeNotification = (notification) => ({
@@ -13,6 +16,27 @@ const serializeNotification = (notification) => ({
     readAt: notification.readAt,
     createdAt: notification.createdAt
 });
+
+export const streamNotifications = (req, res) => {
+    res.status(200);
+    res.set({
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no"
+    });
+    res.flushHeaders();
+    res.write(": connected\n\n");
+
+    const unsubscribe = subscribeToNotificationUpdates(req.user.id, res);
+    const heartbeat = setInterval(() => {
+        if (!res.destroyed && !res.writableEnded) res.write(": keep-alive\n\n");
+    }, 20_000);
+    res.on("close", () => {
+        clearInterval(heartbeat);
+        unsubscribe();
+    });
+};
 
 const reconcilePendingSellerEnquiries = async (sellerId) => {
     await syncSellerEnquiryOwners(sellerId);

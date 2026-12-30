@@ -11,7 +11,11 @@ import {
 import Favorite from "../Models/Favorite.js";
 import Notification from "../Models/Notification.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
-import { notifyFavoriteOwnersListingUnavailable } from "../Utils/notifications.js";
+import {
+    notifyFavoriteOwnersListingUnavailable,
+    publishNotifications,
+    subscribeToNotificationUpdates
+} from "../Utils/notifications.js";
 
 const userId = "aaaaaaaaaaaaaaaaaaaaaaaa";
 const otherUserId = "bbbbbbbbbbbbbbbbbbbbbbbb";
@@ -42,6 +46,45 @@ const response = () => ({
 
 afterEach(() => {
     while (restoreMethods.length) restoreMethods.pop()();
+});
+
+test("new notifications are streamed only to their recipient", async () => {
+    const userEvents = [];
+    const otherUserEvents = [];
+    const userStream = {
+        destroyed: false,
+        writableEnded: false,
+        write: (event) => userEvents.push(event)
+    };
+    const otherUserStream = {
+        destroyed: false,
+        writableEnded: false,
+        write: (event) => otherUserEvents.push(event)
+    };
+    const unsubscribeUser = subscribeToNotificationUpdates(userId, userStream);
+    const unsubscribeOtherUser = subscribeToNotificationUpdates(otherUserId, otherUserStream);
+    let insertNotifications = true;
+    replaceMethod(Notification, "bulkWrite", async () => insertNotifications
+        ? { upsertedCount: 1, upsertedIds: { 0: notificationId } }
+        : { upsertedCount: 0, upsertedIds: {} });
+
+    try {
+        const entries = [
+            { user: userId, eventKey: "first", title: "First update" },
+            { user: otherUserId, eventKey: "second", title: "Second update" }
+        ];
+        assert.equal(await publishNotifications(entries, "Notification test"), true);
+        assert.equal(userEvents.length, 1);
+        assert.equal(otherUserEvents.length, 0);
+
+        insertNotifications = false;
+        assert.equal(await publishNotifications(entries, "Notification retry test"), true);
+        assert.equal(userEvents.length, 1);
+        assert.equal(otherUserEvents.length, 0);
+    } finally {
+        unsubscribeUser();
+        unsubscribeOtherUser();
+    }
 });
 
 test("notification history and unread count are scoped to the signed-in user", async () => {

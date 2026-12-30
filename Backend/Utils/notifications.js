@@ -1,8 +1,43 @@
 import Favorite from "../Models/Favorite.js";
 import Notification from "../Models/Notification.js";
 
+const notificationSubscribers = new Map();
+
 export const NOTIFICATION_FAILURE_MESSAGE =
     "The change was saved, but some notifications could not be delivered.";
+
+export const subscribeToNotificationUpdates = (userId, response) => {
+    const key = userId.toString();
+    const subscribers = notificationSubscribers.get(key) || new Set();
+    subscribers.add(response);
+    notificationSubscribers.set(key, subscribers);
+
+    return () => {
+        subscribers.delete(response);
+        if (subscribers.size === 0) notificationSubscribers.delete(key);
+    };
+};
+
+const notifyConnectedUser = (userId) => {
+    const key = userId?.toString();
+    const subscribers = notificationSubscribers.get(key);
+    if (!subscribers) return;
+
+    for (const response of subscribers) {
+        if (response.destroyed || response.writableEnded) {
+            subscribers.delete(response);
+            continue;
+        }
+        try {
+            response.write("event: notification\ndata: {}\n\n");
+        } catch (error) {
+            console.error("A connected notification client could not be updated:", error);
+            subscribers.delete(response);
+        }
+    }
+
+    if (subscribers.size === 0) notificationSubscribers.delete(key);
+};
 
 export const isPublicAvailableListing = (animal) => (
     animal?.availability === "available" &&
@@ -30,7 +65,15 @@ export const publishNotifications = async (entries, context) => {
     if (operations.length === 0) return true;
 
     try {
-        await Notification.bulkWrite(operations, { ordered: false });
+        const result = await Notification.bulkWrite(operations, { ordered: false });
+        const insertedIndexes = Object.keys(result.upsertedIds || {}).map(Number);
+        if (insertedIndexes.length > 0) {
+            insertedIndexes.forEach((index) => {
+                notifyConnectedUser(operations[index]?.updateOne?.update?.$setOnInsert?.user);
+            });
+        } else if (result.upsertedCount > 0) {
+            entries.forEach((entry) => notifyConnectedUser(recipientId(entry.user)));
+        }
         return true;
     } catch (error) {
         console.error(`${context} notifications could not be created:`, error);

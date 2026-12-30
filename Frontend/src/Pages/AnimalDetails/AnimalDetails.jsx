@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Heart, MapPin, Share2, Tag } from 'lucide-react'
+import { ArrowLeft, Banknote, Heart, MapPin, ShieldCheck, ShoppingBag, Share2, Tag, Truck } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import api from '../../Services/api'
 import { createPurchaseRequest } from '../../Services/purchaseRequests'
@@ -15,6 +15,7 @@ import Toast from '../../Components/UI/Toast'
 import { ErrorState, LoadingSkeleton } from '../../Components/UI/Feedback'
 import formatCurrency from '../../Utils/formatCurrency'
 import getAnimalPriceUnitLabel from '../../Utils/getAnimalPriceUnitLabel'
+import { enquiryStatusLabels, formatEnquiryDate } from '../../Utils/enquiries'
 
 const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const { id } = useParams()
@@ -28,11 +29,19 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const [session, setSession] = useState(getSession)
   const [contactOpen, setContactOpen] = useState(false)
   const [enquiryOpen, setEnquiryOpen] = useState(false)
+  const [purchaseMode, setPurchaseMode] = useState('negotiation')
+  const [fulfillmentMethod, setFulfillmentMethod] = useState('pickup')
+  const [paymentMethod, setPaymentMethod] = useState('demo_online')
+  const [addresses, setAddresses] = useState([])
+  const [addressLoading, setAddressLoading] = useState(false)
+  const [addressesLoaded, setAddressesLoaded] = useState(false)
+  const [deliveryAddressId, setDeliveryAddressId] = useState('')
   const [reportOpen, setReportOpen] = useState(false)
   const [enquiryMessage, setEnquiryMessage] = useState('')
   const [purchaseQuantity, setPurchaseQuantity] = useState('')
   const [offeredAmount, setOfferedAmount] = useState('')
   const [existingEnquiryId, setExistingEnquiryId] = useState('')
+  const [existingEnquiry, setExistingEnquiry] = useState(null)
   const [report, setReport] = useState({ reason: 'other', details: '' })
   const [submitting, setSubmitting] = useState(false)
   const [favoritePending, setFavoritePending] = useState(false)
@@ -40,6 +49,41 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const [notice, setNotice] = useState('')
   const [toast, setToast] = useState(null)
   const dismissToast = useCallback(() => setToast(null), [])
+
+  const openPurchaseRequest = (mode) => {
+    setPurchaseMode(mode)
+    setFulfillmentMethod('pickup')
+    setPaymentMethod('demo_online')
+    setDeliveryAddressId('')
+    setPurchaseQuantity('')
+    setOfferedAmount('')
+    setEnquiryMessage('')
+    setActionError('')
+    setExistingEnquiryId('')
+    setExistingEnquiry(null)
+    setAddresses([])
+    setAddressesLoaded(false)
+    setEnquiryOpen(true)
+  }
+
+  const chooseDelivery = async () => {
+    setFulfillmentMethod('delivery')
+    if (addressesLoaded || addressLoading) return
+    setAddressLoading(true)
+    setActionError('')
+    try {
+      const response = await api.get('/api/users/me/addresses')
+      setAddresses(response.data.data)
+      setAddressesLoaded(true)
+      const defaultAddress = response.data.data.find((address) => address.isDefault)
+      if (defaultAddress) setDeliveryAddressId(defaultAddress.id)
+    } catch (requestError) {
+      setAddressesLoaded(true)
+      setActionError(requestError.response?.data?.message || 'Your saved delivery addresses could not be loaded.')
+    } finally {
+      setAddressLoading(false)
+    }
+  }
 
   const fetchAnimal = useCallback(async () => {
     try {
@@ -140,11 +184,16 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       setSubmitting(true)
       setActionError('')
       setExistingEnquiryId('')
+      setExistingEnquiry(null)
       const response = await createPurchaseRequest({
         animalId: animal._id,
+        requestType: purchaseMode === 'negotiation' ? 'negotiation' : 'direct_purchase',
         message: enquiryMessage.trim(),
-        ...(purchaseQuantity ? { requestedQuantity: Number(purchaseQuantity) } : {}),
-        ...(offeredAmount ? { offeredAmount: Number(offeredAmount) } : {}),
+        requestedQuantity: Number(purchaseQuantity),
+        fulfillmentMethod,
+        paymentMethod,
+        ...(fulfillmentMethod === 'delivery' ? { deliveryAddressId } : {}),
+        ...(purchaseMode === 'negotiation' && offeredAmount ? { offeredAmount: Number(offeredAmount) } : {}),
       })
       const requestId = response.data.data.id || response.data.data._id
       const notificationWarning = response.data.notificationWarning
@@ -166,15 +215,22 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
       setPurchaseQuantity('')
       setOfferedAmount('')
       setEnquiryOpen(false)
+      await fetchAnimal()
       window.dispatchEvent(new Event('farmtrade:notifications-updated'))
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'Your purchase request could not be submitted.')
-      const existingId = requestError.response?.data?.existingEnquiryId || ''
+      const existingRequest = requestError.response?.data?.existingEnquiry || null
+      const existingId = requestError.response?.data?.existingEnquiryId || existingRequest?.id || ''
       setExistingEnquiryId(existingId)
+      setExistingEnquiry(existingRequest)
       if (existingId) {
+        const existingStatus = enquiryStatusLabels[existingRequest?.status] || 'open'
+        const existingDate = existingRequest?.createdAt
+          ? ` from ${formatEnquiryDate(existingRequest.createdAt, true)}`
+          : ''
         setToast({
-          title: 'You already have a purchase request',
-          message: 'Continue the conversation already open for this listing.',
+          title: 'No new request was created',
+          message: `Your existing ${existingStatus.toLowerCase()} request${existingDate} is still open. Continue that request or resolve it before starting another.`,
           action: (
             <Link
               className="toast-action"
@@ -233,6 +289,16 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
   const listingDate = animal.createdAt && Number.isFinite(new Date(animal.createdAt).getTime())
     ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(animal.createdAt))
     : ''
+  const selectedQuantity = Number(purchaseQuantity)
+  const purchaseAmountEstimate = purchaseQuantity
+    ? animal.priceUnit === 'kg'
+      ? animal.weightKg > 0 ? animal.price * animal.weightKg * selectedQuantity : null
+      : animal.priceUnit === 'lot'
+        ? selectedQuantity === (animal.quantity || 1) ? animal.price : null
+        : animal.priceUnit === 'pair'
+          ? selectedQuantity % 2 === 0 ? animal.price * (selectedQuantity / 2) : null
+          : animal.price * selectedQuantity
+    : null
 
   return (
     <div className="page-shell details-page">
@@ -325,7 +391,14 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           )}
           <div className="details-actions">
             {canRequest && isAvailable && seller && (
-              <Button type="button" onClick={() => { setActionError(''); setEnquiryOpen(true) }}>Request to purchase</Button>
+              <>
+                <Button type="button" onClick={() => openPurchaseRequest('direct_purchase')}>
+                  <ShoppingBag size={16} aria-hidden="true" /> Buy at listed price
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => openPurchaseRequest('negotiation')}>
+                  Negotiate with seller
+                </Button>
+              </>
             )}
             {!session && isAvailable && seller && (
               <Link to="/login" className="button button-primary">Sign in to request</Link>
@@ -357,10 +430,23 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           <ContactInquiryForm type="seller" sellerId={seller._id} animalId={animal._id} />
         </Modal>
       )}
-      <Modal open={enquiryOpen} title="Request to purchase" description="This sends your interest to the seller. It is not a confirmed sale and does not take payment." onClose={() => setEnquiryOpen(false)}>
+      <Modal
+        open={enquiryOpen}
+        title={purchaseMode === 'direct_purchase' ? 'Place your order' : 'Negotiate with the seller'}
+        description={purchaseMode === 'direct_purchase'
+          ? 'Choose your quantity, handover, and demo payment method. The seller confirms the order before fulfillment.'
+          : 'Discuss the listed price with the seller. This request stays open for up to three days.'}
+        onClose={() => setEnquiryOpen(false)}
+      >
         <form className="enquiry-modal-form" onSubmit={submitEnquiry}>
-          <div className="enquiry-request-fields">
-            <FormField id="purchase-quantity" label="Quantity requested" hint={`Optional. Up to ${animal.quantity || 1} ${animal.quantity === 1 ? 'animal' : 'animals'} available.`}>
+          <div className="purchase-flow-listing">
+            {animal.image && <img src={animal.image.startsWith('http') ? animal.image : `${import.meta.env.VITE_API_URL || ''}${animal.image}`} alt="" />}
+            <div>
+              <strong>{animal.title}</strong>
+              <span>{animal.quantity || 1} available · {formatCurrency(animal.price)} {getAnimalPriceUnitLabel(animal.priceUnit)}</span>
+            </div>
+          </div>
+          <FormField id="purchase-quantity" label="Quantity" hint={`Choose from ${animal.quantity || 1} currently available.`}>
               <input
                 id="purchase-quantity"
                 className="form-control"
@@ -371,30 +457,83 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
                 inputMode="numeric"
                 value={purchaseQuantity}
                 onChange={(event) => setPurchaseQuantity(event.target.value)}
+                required
               />
-            </FormField>
-            <FormField id="purchase-offer" label="Your offer (₹)" hint="Optional. Enter the total amount you are offering.">
-              <input
-                id="purchase-offer"
-                className="form-control"
-                type="number"
-                min="1"
-                step="0.01"
-                inputMode="decimal"
-                value={offeredAmount}
-                onChange={(event) => setOfferedAmount(event.target.value)}
-              />
-            </FormField>
-          </div>
-          <FormField id="enquiry-message" label="Your message to the seller" hint="10–1,000 characters. Do not include payment details.">
-            <textarea id="enquiry-message" className="form-control" rows="4" minLength={10} maxLength={1000} value={enquiryMessage} onChange={(event) => setEnquiryMessage(event.target.value)} required />
           </FormField>
+          {purchaseQuantity && (
+            <div className="purchase-flow-price-estimate" role="status">
+              <span>Listed animal amount</span>
+              <strong>{purchaseAmountEstimate == null ? 'Ask the seller for a quote' : formatCurrency(purchaseAmountEstimate)}</strong>
+              {purchaseAmountEstimate != null && <small>Delivery fee is separate and confirmed by the seller.</small>}
+            </div>
+          )}
+          <fieldset className="purchase-flow-choice">
+            <legend>How would you like to receive it?</legend>
+            <label className={fulfillmentMethod === 'pickup' ? 'is-selected' : ''}>
+              <input type="radio" name="fulfillment-method" value="pickup" checked={fulfillmentMethod === 'pickup'} onChange={() => setFulfillmentMethod('pickup')} />
+              <MapPin size={18} aria-hidden="true" />
+              <span><strong>Collect at the seller’s farm</strong><small>Free pickup · ₹0 delivery charge</small></span>
+            </label>
+            <label className={fulfillmentMethod === 'delivery' ? 'is-selected' : ''}>
+              <input type="radio" name="fulfillment-method" value="delivery" checked={fulfillmentMethod === 'delivery'} onChange={chooseDelivery} />
+              <Truck size={18} aria-hidden="true" />
+              <span><strong>Arrange delivery</strong><small>Seller will quote the delivery fee before accepting</small></span>
+            </label>
+          </fieldset>
+          {fulfillmentMethod === 'delivery' && (
+            <FormField id="purchase-delivery-address" label="Delivery address">
+              <select id="purchase-delivery-address" className="form-control" value={deliveryAddressId} onChange={(event) => setDeliveryAddressId(event.target.value)} required disabled={addressLoading}>
+                <option value="">{addressLoading ? 'Loading saved addresses…' : 'Choose a saved address'}</option>
+                {addresses.map((address) => (
+                  <option value={address.id} key={address.id}>
+                    {address.fullName} · {address.addressLine}, {address.city}, {address.pinCode}
+                  </option>
+                ))}
+              </select>
+              {!addressLoading && addresses.length === 0 && (
+                <Link className="purchase-flow-address-link" to="/account/addresses" onClick={() => setEnquiryOpen(false)}>
+                  Add a delivery address
+                </Link>
+              )}
+            </FormField>
+          )}
+          <fieldset className="purchase-flow-choice purchase-flow-payment">
+            <legend>Payment method</legend>
+            <label className={paymentMethod === 'demo_online' ? 'is-selected' : ''}>
+              <input type="radio" name="payment-method" value="demo_online" checked={paymentMethod === 'demo_online'} onChange={() => setPaymentMethod('demo_online')} />
+              <ShieldCheck size={18} aria-hidden="true" />
+              <span><strong>Online checkout demo</strong><small>Simulation only · no money will be charged</small></span>
+            </label>
+            <label className={paymentMethod === 'cash_on_delivery' ? 'is-selected' : ''}>
+              <input type="radio" name="payment-method" value="cash_on_delivery" checked={paymentMethod === 'cash_on_delivery'} onChange={() => setPaymentMethod('cash_on_delivery')} />
+              <Banknote size={18} aria-hidden="true" />
+              <span><strong>Cash at handover</strong><small>Pay directly to the seller when you collect or receive it</small></span>
+            </label>
+          </fieldset>
+          {purchaseMode === 'negotiation' && (
+            <>
+              <FormField id="purchase-offer" label="Your offer (₹)" hint="Optional total offer for the selected quantity.">
+                <input id="purchase-offer" className="form-control" type="number" min="1" step="0.01" inputMode="decimal" value={offeredAmount} onChange={(event) => setOfferedAmount(event.target.value)} />
+              </FormField>
+              <FormField id="enquiry-message" label="Message to the seller" hint="Tell the seller your offer or ask about the animal. Negotiations close after three days.">
+                <textarea id="enquiry-message" className="form-control" rows="4" minLength={10} maxLength={1000} value={enquiryMessage} onChange={(event) => setEnquiryMessage(event.target.value)} required />
+              </FormField>
+            </>
+          )}
+          <p className="purchase-flow-disclaimer">
+            {fulfillmentMethod === 'pickup'
+              ? 'Pickup has no delivery fee. Any future online payment integration will be separate; this demo never processes a charge.'
+              : 'No delivery cost is added now. The seller must quote the fee and you can review it before the demo checkout. No real payment is processed.'}
+          </p>
           {actionError && (
             <p
               className={`${existingEnquiryId ? 'auth-notice' : 'form-error'} form-grid-full`}
               role={existingEnquiryId ? 'status' : 'alert'}
             >
               {actionError}
+              {existingEnquiry && (
+                <> Existing request: {enquiryStatusLabels[existingEnquiry.status] || 'Open'}. Created {formatEnquiryDate(existingEnquiry.createdAt, true)}.</>
+              )}
             </p>
           )}
           <div className="enquiry-modal-actions">
@@ -404,11 +543,16 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
                 className="button button-secondary"
                 onClick={() => setEnquiryOpen(false)}
               >
-                View existing request
+                Open existing request
               </Link>
             ) : (
-              <Button type="submit" disabled={submitting}>
-                {submitting ? 'Sending request…' : 'Send purchase request'}
+              <Button
+                type="submit"
+                disabled={submitting || !purchaseQuantity ||
+                  (fulfillmentMethod === 'delivery' && !deliveryAddressId) ||
+                  (purchaseMode === 'direct_purchase' && purchaseAmountEstimate == null)}
+              >
+                {submitting ? 'Sending request…' : purchaseMode === 'direct_purchase' ? 'Place order request' : 'Send negotiation request'}
               </Button>
             )}
           </div>

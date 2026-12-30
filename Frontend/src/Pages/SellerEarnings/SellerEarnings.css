@@ -1,0 +1,864 @@
+.seller-earnings-shell {
+  padding-top: 30px;
+}
+
+.seller-earnings-page {
+  display: grid;
+  min-width: 0;
+  gap: 24px;
+}
+
+.seller-earnings-heading,
+.seller-earnings-transactions-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 22px;
+}
+
+.seller-earnings-heading h1,
+.seller-earnings-transactions-heading h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 500;
+}
+
+.seller-earnings-heading h1 {
+  font-size: clamp(30px, 3vw, 39px);
+  letter-spacing: -0.045em;
+}
+
+.seller-earnings-heading p:not(.section-kicker),
+.seller-earnings-transactions-heading p:not(.section-kicker) {
+  margin: 8px 0 0;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.seller-earnings-heading .section-kicker,
+.seller-earnings-transactions-heading .section-kicker {
+  margin: 0 0 8px;
+  color: var(--color-leaf);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seller-earnings-orders-link,
+.seller-earnings-hero-note a,
+.seller-earnings-detail-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-decoration: none;
+}
+
+.seller-earnings-orders-link {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-pine);
+  background: var(--color-surface);
+  font-size: 13px;
+  font-weight: 700;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.seller-earnings-orders-link:hover {
+  border-color: var(--color-leaf);
+  background: var(--color-leaf-light);
+}
+
+.seller-earnings-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(270px, 0.75fr);
+  min-height: 264px;
+  overflow: hidden;
+  border: 1px solid #183d32;
+  border-top: 3px solid var(--color-wheat);
+  border-radius: 16px;
+  color: #f8f7f1;
+  background-color: #183d32;
+  box-shadow: 0 18px 38px rgb(18 51 38 / 12%);
+  animation: seller-earnings-arrive 420ms ease-out both;
+}
+
+.seller-earnings-hero::after {
+  position: absolute;
+  right: 34%;
+  bottom: -106px;
+  width: 320px;
+  height: 320px;
+  border: 1px solid rgb(214 169 79 / 18%);
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.seller-earnings-hero-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 31px clamp(24px, 4vw, 48px);
+}
+
+.seller-earnings-overline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #e4c985;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seller-earnings-hero-main h2 {
+  margin: 24px 0 3px;
+  color: #f8f7f1;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.seller-earnings-total {
+  color: #fff;
+  font-size: clamp(42px, 6vw, 66px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  line-height: 1.15;
+}
+
+.seller-earnings-hero-main > p {
+  margin: 9px 0 0;
+  color: rgb(248 247 241 / 76%);
+  font-size: 13px;
+}
+
+.seller-earnings-missing-amount {
+  margin-top: 8px;
+  color: #f1d998;
+  font-size: 12px;
+}
+
+.seller-earnings-hero-note {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  margin: 22px 24px 22px 0;
+  padding: 22px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 12px;
+  background: rgb(8 30 22 / 34%);
+}
+
+.seller-earnings-note-icon {
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgb(228 201 133 / 34%);
+  border-radius: 10px;
+  color: #e4c985;
+  background: rgb(214 169 79 / 12%);
+}
+
+.seller-earnings-hero-note h3 {
+  margin: 15px 0 6px;
+  color: #fff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.seller-earnings-hero-note p {
+  margin: 0;
+  color: rgb(248 247 241 / 77%);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.seller-earnings-hero-note a {
+  margin-top: 14px;
+  color: #f0d58e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seller-earnings-hero-note a:hover {
+  color: #fff;
+}
+
+.seller-earnings-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.seller-earnings-facts article {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 13px;
+  padding: 19px 22px;
+}
+
+.seller-earnings-facts article + article {
+  border-left: 1px solid var(--color-border);
+}
+
+.seller-earnings-fact-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--color-pine);
+  background: var(--color-leaf-light);
+}
+
+.seller-earnings-fact-icon.is-wheat {
+  color: #795e1e;
+  background: #f7f0df;
+}
+
+.seller-earnings-fact-icon.is-muted {
+  color: var(--color-muted);
+  background: #f0f2ee;
+}
+
+.seller-earnings-facts article div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.seller-earnings-facts strong {
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seller-earnings-facts article:last-child strong {
+  font-size: 14px;
+}
+
+.seller-earnings-facts article span:last-child {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.seller-earnings-capabilities {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.85fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: 24px;
+  padding: 19px 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: #f2f5ef;
+}
+
+.seller-earnings-capability-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.seller-earnings-capability-intro > span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--color-pine);
+  background: #e2eae0;
+}
+
+.seller-earnings-capability-intro h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.seller-earnings-capability-intro p {
+  margin: 5px 0 0;
+  color: var(--color-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.seller-earnings-capability-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.seller-earnings-capability-list div {
+  display: grid;
+  gap: 5px;
+  padding-left: 14px;
+  border-left: 1px solid #d5dfd2;
+}
+
+.seller-earnings-capability-list span {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.seller-earnings-capability-list strong {
+  color: #725f3a;
+  font-size: 11px;
+}
+
+.seller-earnings-transactions {
+  display: grid;
+  gap: 17px;
+  padding: 23px;
+  border: 1px solid var(--color-border);
+  border-radius: 13px;
+  background: var(--color-surface);
+}
+
+.seller-earnings-transactions-heading {
+  align-items: center;
+}
+
+.seller-earnings-transactions-heading h2 {
+  font-size: 24px;
+  letter-spacing: -0.025em;
+}
+
+.seller-earnings-transactions-heading p:not(.section-kicker) {
+  font-size: 12px;
+}
+
+.seller-earnings-record-count {
+  flex: 0 0 auto;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.seller-earnings-tabs {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 0 0 5px;
+  border-bottom: 1px solid var(--color-border);
+  scrollbar-width: thin;
+}
+
+.seller-earnings-tabs button {
+  display: inline-flex;
+  min-height: 37px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--color-muted);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.seller-earnings-tabs button span {
+  min-width: 18px;
+  padding: 2px 5px;
+  border-radius: 10px;
+  color: inherit;
+  background: rgb(36 83 61 / 8%);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seller-earnings-tabs button:hover {
+  color: var(--color-pine);
+  background: var(--color-leaf-light);
+}
+
+.seller-earnings-tabs button.is-active {
+  border-color: #d4e0d1;
+  color: var(--color-pine);
+  background: var(--color-leaf-light);
+  font-weight: 700;
+}
+
+.seller-earnings-tabs button:focus-visible,
+.seller-earnings-orders-link:focus-visible,
+.seller-earnings-hero-note a:focus-visible,
+.seller-earnings-detail-link:focus-visible,
+.seller-earnings-reset:focus-visible {
+  outline: 3px solid var(--color-wheat);
+  outline-offset: 3px;
+}
+
+.seller-earnings-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seller-earnings-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) minmax(120px, 0.8fr) minmax(145px, 0.95fr) minmax(130px, 0.85fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 4px;
+  border-bottom: 1px solid #e9ede6;
+}
+
+.seller-earnings-row:last-child {
+  border-bottom: 0;
+}
+
+.seller-earnings-listing {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.seller-earnings-listing img,
+.seller-earnings-image-placeholder {
+  width: 58px;
+  height: 54px;
+  flex: 0 0 58px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.seller-earnings-image-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--color-leaf);
+  background: var(--color-leaf-light);
+}
+
+.seller-earnings-listing > div,
+.seller-earnings-amount,
+.seller-earnings-payment,
+.seller-earnings-status {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.seller-earnings-reference {
+  color: var(--color-leaf);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.025em;
+}
+
+.seller-earnings-listing h3 {
+  overflow: hidden;
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seller-earnings-listing p {
+  overflow: hidden;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seller-earnings-amount > span,
+.seller-earnings-payment > span,
+.seller-earnings-status > span {
+  color: var(--color-muted);
+  font-size: 9px;
+}
+
+.seller-earnings-amount strong {
+  color: var(--color-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seller-earnings-amount small {
+  color: #7a6946;
+  font-size: 9px;
+}
+
+.seller-earnings-payment strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #755f2f;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.seller-earnings-payment i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--color-wheat);
+}
+
+.seller-earnings-status-pill {
+  justify-self: start;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.seller-earnings-status-pill.is-completed {
+  color: #28553f;
+  background: #e6efe6;
+}
+
+.seller-earnings-status-pill.is-waiting {
+  color: #785d22;
+  background: #f8f0df;
+}
+
+.seller-earnings-status-pill.is-active {
+  color: #4d5d55;
+  background: #eef1ed;
+}
+
+.seller-earnings-status-pill.is-cancelled {
+  color: #8a443c;
+  background: #f7eae7;
+}
+
+.seller-earnings-status time {
+  color: var(--color-muted);
+  font-size: 9px;
+}
+
+.seller-earnings-detail-link {
+  justify-self: end;
+  padding: 7px 0 7px 5px;
+  color: var(--color-pine);
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.seller-earnings-detail-link:hover {
+  color: var(--color-leaf);
+}
+
+.seller-earnings-loading {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px;
+  min-height: 82px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.seller-earnings-loading span {
+  height: 38px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #edf0ea 20%, #f6f7f4 45%, #edf0ea 70%);
+  background-size: 220% 100%;
+  animation: seller-earnings-shimmer 1.2s linear infinite;
+}
+
+.seller-earnings-reset {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  color: var(--color-pine);
+  background: var(--color-surface);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seller-earnings-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -7px 0 0;
+  color: var(--color-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.seller-earnings-footnote svg {
+  flex: 0 0 15px;
+  margin-top: 1px;
+  color: var(--color-leaf);
+}
+
+@keyframes seller-earnings-arrive {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes seller-earnings-shimmer {
+  to { background-position: -220% 0; }
+}
+
+@media (max-width: 1100px) {
+  .seller-earnings-row {
+    grid-template-columns: minmax(190px, 1.4fr) minmax(110px, 0.7fr) minmax(135px, 0.95fr) minmax(120px, 0.8fr) auto;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  .seller-earnings-row {
+    grid-template-columns: minmax(190px, 1fr) minmax(110px, 0.6fr) minmax(130px, 0.8fr) auto;
+  }
+
+  .seller-earnings-payment {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .seller-earnings-shell {
+    padding-top: 17px;
+  }
+
+  .seller-earnings-page {
+    gap: 17px;
+  }
+
+  .seller-earnings-heading {
+    align-items: flex-start;
+  }
+
+  .seller-earnings-heading h1 {
+    font-size: 29px;
+  }
+
+  .seller-earnings-heading p:not(.section-kicker) {
+    max-width: 38ch;
+    font-size: 12px;
+  }
+
+  .seller-earnings-orders-link {
+    min-height: 36px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .seller-earnings-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seller-earnings-hero-main {
+    padding: 25px 23px 19px;
+  }
+
+  .seller-earnings-hero-main h2 {
+    margin-top: 19px;
+  }
+
+  .seller-earnings-total {
+    font-size: clamp(40px, 12vw, 57px);
+  }
+
+  .seller-earnings-hero-note {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    column-gap: 11px;
+    align-items: start;
+    margin: 0 15px 15px;
+    padding: 15px;
+  }
+
+  .seller-earnings-note-icon {
+    grid-row: span 2;
+  }
+
+  .seller-earnings-hero-note h3 {
+    margin: 0 0 5px;
+    font-size: 16px;
+  }
+
+  .seller-earnings-hero-note a {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 9px;
+  }
+
+  .seller-earnings-facts article {
+    align-items: flex-start;
+    gap: 8px;
+    padding: 14px 10px;
+  }
+
+  .seller-earnings-fact-icon {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+
+  .seller-earnings-fact-icon svg {
+    width: 15px;
+  }
+
+  .seller-earnings-facts strong {
+    font-size: 15px;
+  }
+
+  .seller-earnings-facts article:last-child strong {
+    font-size: 11px;
+  }
+
+  .seller-earnings-facts article span:last-child {
+    font-size: 9px;
+    line-height: 1.3;
+  }
+
+  .seller-earnings-capabilities {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .seller-earnings-capability-list {
+    gap: 7px;
+  }
+
+  .seller-earnings-capability-list div {
+    gap: 4px;
+    padding-left: 8px;
+  }
+
+  .seller-earnings-capability-list span {
+    font-size: 9px;
+    line-height: 1.35;
+  }
+
+  .seller-earnings-capability-list strong {
+    font-size: 10px;
+  }
+
+  .seller-earnings-transactions {
+    gap: 13px;
+    padding: 16px 13px;
+  }
+
+  .seller-earnings-transactions-heading {
+    align-items: flex-start;
+  }
+
+  .seller-earnings-transactions-heading h2 {
+    font-size: 21px;
+  }
+
+  .seller-earnings-transactions-heading p:not(.section-kicker) {
+    max-width: 40ch;
+    font-size: 11px;
+  }
+
+  .seller-earnings-record-count {
+    padding-top: 3px;
+    font-size: 10px;
+  }
+
+  .seller-earnings-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 9px;
+    padding: 14px 0;
+  }
+
+  .seller-earnings-listing {
+    grid-column: 1 / -1;
+  }
+
+  .seller-earnings-amount,
+  .seller-earnings-status {
+    align-self: start;
+  }
+
+  .seller-earnings-status {
+    justify-items: end;
+    text-align: right;
+  }
+
+  .seller-earnings-detail-link {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 0;
+  }
+
+  .seller-earnings-loading {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .seller-earnings-loading span:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .seller-earnings-heading {
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .seller-earnings-facts article {
+    flex-direction: column;
+    gap: 7px;
+    padding: 12px 8px;
+  }
+
+  .seller-earnings-facts article span:last-child {
+    min-height: 24px;
+  }
+
+  .seller-earnings-capability-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .seller-earnings-capability-list div {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 6px 0 0;
+    border-top: 1px solid #d5dfd2;
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seller-earnings-hero,
+  .seller-earnings-loading span {
+    animation: none;
+  }
+
+  .seller-earnings-orders-link,
+  .seller-earnings-tabs button {
+    transition: none;
+  }
+}

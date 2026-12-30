@@ -59,6 +59,7 @@ const SellerOrderDetails = () => {
   const [agreedAmount, setAgreedAmount] = useState('')
   const [pickupInstructions, setPickupInstructions] = useState('')
   const [deliveryInfo, setDeliveryInfo] = useState('')
+  const [deliveryFee, setDeliveryFee] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -76,6 +77,7 @@ const SellerOrderDetails = () => {
       setAgreedAmount(loadedOrder.agreedAmount == null ? '' : String(loadedOrder.agreedAmount))
       setPickupInstructions(loadedOrder.pickupInstructions || '')
       setDeliveryInfo(loadedOrder.deliveryInfo || '')
+      setDeliveryFee(loadedOrder.deliveryFee == null ? '' : String(loadedOrder.deliveryFee))
     } catch (requestError) {
       console.error('Seller order details could not be loaded:', requestError)
       setError(requestError.response?.data?.message || 'Order details could not be loaded.')
@@ -114,6 +116,8 @@ const SellerOrderDetails = () => {
       setSaving(true)
       const update = {
         pickupInstructions,
+        ...(method === 'pickup' ? { deliveryFee: '0' } : {}),
+        ...(method === 'delivery' && deliveryFee !== '' ? { deliveryFee } : {}),
         ...(order.fulfillmentMethod === 'local_transport' || order.fulfillmentMethod === 'delivery' || method === 'local_transport' || method === 'delivery'
           ? { deliveryInfo }
           : {}),
@@ -141,6 +145,8 @@ const SellerOrderDetails = () => {
           fulfillmentMethod: method || '',
           agreedAmount: agreedAmount || null,
           pickupInstructions,
+          ...(method === 'pickup' ? { deliveryFee: '0' } : {}),
+          ...(method === 'delivery' && deliveryFee !== '' ? { deliveryFee } : {}),
           ...(['local_transport', 'delivery'].includes(method) ? { deliveryInfo } : {}),
         }
         : { status }
@@ -277,6 +283,7 @@ const SellerOrderDetails = () => {
                   <h3>{order.animal?.title || 'Listing unavailable'}</h3>
                   {order.requestedQuantity && <p>Requested quantity: {order.requestedQuantity}</p>}
                   {order.offeredAmount && <p>Buyer offer: {formatCurrency(order.offeredAmount)}</p>}
+                  {order.paymentMethod && <p>Payment choice: {order.paymentMethod === 'demo_online' ? 'Online checkout demo' : 'Cash at handover'}</p>}
                 </div>
               </div>
               {order.message && (
@@ -320,7 +327,7 @@ const SellerOrderDetails = () => {
                         setMethod(event.target.value)
                         if (event.target.value === 'pickup') setDeliveryInfo('')
                       }}
-                      disabled={!isEditable || saving}
+                      disabled={!isEditable || saving || Boolean(order.paymentMethod && order.fulfillmentMethod)}
                     >
                       <option value="">{isActive ? 'Choose a method' : 'Not recorded'}</option>
                       <option value="pickup">Buyer pickup</option>
@@ -343,9 +350,27 @@ const SellerOrderDetails = () => {
                       value={agreedAmount}
                       onChange={(event) => setAgreedAmount(event.target.value)}
                       placeholder="Not recorded"
-                      disabled={!isEditable || saving}
+                      disabled={!isEditable || saving || Boolean(order.paymentMethod)}
                     />
                   </FormField>
+                  {method === 'delivery' && (
+                    <FormField
+                      id="seller-order-delivery-fee"
+                      label="Delivery fee (₹)"
+                      hint="Quote the fee for the buyer’s address, or enter 0 for free delivery."
+                    >
+                      <input
+                        id="seller-order-delivery-fee"
+                        className="form-control"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={deliveryFee}
+                        onChange={(event) => setDeliveryFee(event.target.value)}
+                        disabled={!isEditable || saving || Boolean(order.paymentMethod)}
+                      />
+                    </FormField>
+                  )}
                 </div>
                 <FormField
                   id="seller-order-pickup"
@@ -468,9 +493,11 @@ const SellerOrderDetails = () => {
                 <div><dt>Request received</dt><dd>{formatEnquiryDate(order.createdAt)}</dd></div>
                 <div><dt>Handover</dt><dd>{sellerOrderMethodLabels[order.fulfillmentMethod] || (isActive ? 'Not selected' : 'Not recorded')}</dd></div>
                 <div><dt>Agreed amount</dt><dd>{order.agreedAmount ? formatCurrency(order.agreedAmount) : 'Not recorded'}</dd></div>
-                <div><dt>Payment</dt><dd><span className="seller-order-payment-status">Off-platform · unverified</span></dd></div>
+                <div><dt>Delivery fee</dt><dd>{order.fulfillmentMethod === 'pickup' ? '₹0 · free pickup' : order.deliveryFee == null ? 'Not quoted' : formatCurrency(order.deliveryFee)}</dd></div>
+                <div><dt>Payment choice</dt><dd>{order.paymentMethod === 'demo_online' ? 'Online checkout demo' : order.paymentMethod === 'cash_on_delivery' ? 'Cash at handover' : 'Not selected'}</dd></div>
+                <div><dt>Payment status</dt><dd><span className="seller-order-payment-status">{order.demoPaymentStatus === 'simulated_success' ? 'Demo only · not real payment' : order.paymentMethod === 'cash_on_delivery' ? 'Cash due at handover · unverified' : 'Not processed · unverified'}</span></dd></div>
               </dl>
-              <p>Only both parties’ completion confirmations mark the transaction complete.</p>
+              <p>Only both parties’ completion confirmations mark the transaction complete. Demo checkout does not collect or verify money.</p>
             </section>
 
             <section className="seller-order-panel seller-order-buyer-panel" aria-labelledby="seller-order-buyer-heading">

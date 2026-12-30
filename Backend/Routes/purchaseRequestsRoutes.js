@@ -5,7 +5,8 @@ import {
     createEnquiry,
     getEnquiry,
     getMyEnquiries,
-    replyToEnquiry
+    replyToEnquiry,
+    simulatePurchaseRequestPayment
 } from "../Controllers/enquiryController.js";
 import {
     createPurchaseRequestReview,
@@ -19,6 +20,7 @@ router.use(protect, authorize("user", "seller"));
 router.post("/", createEnquiry);
 router.get("/my", getMyEnquiries);
 router.put("/:id/confirm-completion", confirmPurchaseRequestCompletion);
+router.put("/:id/demo-payment", simulatePurchaseRequestPayment);
 router.get("/:id/review", getPurchaseRequestReview);
 router.post("/:id/review", createPurchaseRequestReview);
 router.get("/:id", getEnquiry);

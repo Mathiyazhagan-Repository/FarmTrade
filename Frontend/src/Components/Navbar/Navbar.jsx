@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowUpRight,
   Bell,
   Heart,
+  Home,
   LogOut,
   Menu,
+  MessageCircle,
+  Search,
+  ShoppingBag,
   UserRound,
   Wheat,
   X,
@@ -13,6 +18,8 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import api from '../../Services/api'
 import {
   getNotifications,
+  getUnreadNotificationCount,
+  listenForNotificationUpdates,
   markAllNotificationsRead,
   markNotificationRead
 } from '../../Services/notifications'
@@ -35,6 +42,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const notificationsRef = useRef(null)
   const accountNotificationsLoaderRef = useRef(null)
   const notificationsLoadedRef = useRef(false)
+  const accountNotificationUnreadCountRef = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
   const [session, setSession] = useState(getSession)
@@ -55,11 +63,32 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
   const notificationCount = adminNotifications.total
   const isAccountRole = role === 'user' || role === 'seller'
   const profilePath = role === 'user' ? '/account' : role === 'seller' ? '/seller/profile' : '/profile'
+  const primaryWorkspaceLink = role === 'seller'
+    ? { label: 'Orders', to: '/seller/orders' }
+    : role === 'admin'
+      ? { label: 'Inbox', to: '/admin/inbox' }
+      : { label: 'My enquiries', to: '/enquiries' }
+  const mobileBottomItems = [
+    { label: 'Home', to: '/', Icon: Home, end: true },
+    { label: 'Browse', to: '/browse', Icon: Search },
+    { label: 'Favorites', to: '/favorites', Icon: Heart },
+    {
+      label: role === 'seller' ? 'Orders' : 'Enquiries',
+      to: role === 'seller' ? '/seller/orders' : '/enquiries',
+      Icon: role === 'seller' ? ShoppingBag : MessageCircle,
+    },
+    { label: 'Profile', to: profilePath, Icon: UserRound },
+  ]
+  const hasMobileBottomNavigation = Boolean(token && isAccountRole)
   const dismissAccountToast = useCallback(() => setAccountToast(null), [])
   const openAccountNotification = useCallback(async (notification) => {
     if (!notification.readAt) {
       try {
         await markNotificationRead(notification.id)
+        accountNotificationUnreadCountRef.current = Math.max(
+          0,
+          (accountNotificationUnreadCountRef.current ?? 0) - 1
+        )
         setAccountNotifications((current) => ({
           ...current,
           unreadCount: Math.max(0, current.unreadCount - 1),
@@ -83,6 +112,8 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
     const refreshSession = () => {
       setSession(getSession())
       setAccountNotifications({ notifications: [], unreadCount: 0 })
+      accountNotificationUnreadCountRef.current = null
+      accountNotificationIdsRef.current = null
       setAccountNotificationsError('')
     }
     window.addEventListener('farmtrade:session-changed', refreshSession)
@@ -144,14 +175,23 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
       setAccountNotificationsLoading(false)
       setAccountToast(null)
       accountNotificationIdsRef.current = null
+      accountNotificationUnreadCountRef.current = null
       return undefined
     }
 
     let active = true
+    let loadingNotifications = false
+    let checkingUnreadCount = false
+    let reconnectDelay = 1_000
+    let reconnectTimer
+    const streamController = new AbortController()
     accountNotificationIdsRef.current = null
+    accountNotificationUnreadCountRef.current = null
     setAccountNotifications({ notifications: [], unreadCount: 0 })
     setAccountNotificationsError('')
     const loadNotifications = async () => {
+      if (!active || loadingNotifications) return
+      loadingNotifications = true
       try {
         setAccountNotificationsLoading(true)
         const response = await getNotifications()
@@ -164,6 +204,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
             notification.type !== 'enquiry.sent'
           ))
           accountNotificationIdsRef.current = new Set(nextNotifications.map((notification) => notification.id))
+          accountNotificationUnreadCountRef.current = response.unreadCount
           setAccountNotifications(response)
           setAccountNotificationsError('')
           if (newNotification) {
@@ -195,15 +236,65 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
           )
         }
       } finally {
+        loadingNotifications = false
         if (active) setAccountNotificationsLoading(false)
       }
+    }
+    const checkUnreadNotificationCount = async () => {
+      if (
+        !active ||
+        checkingUnreadCount ||
+        accountNotificationIdsRef.current === null ||
+        document.visibilityState !== 'visible'
+      ) return
+
+      checkingUnreadCount = true
+      try {
+        const unreadCount = await getUnreadNotificationCount()
+        if (
+          active &&
+          unreadCount !== accountNotificationUnreadCountRef.current
+        ) {
+          await loadNotifications()
+        }
+      } catch (requestError) {
+        console.error('Unread notifications could not be refreshed:', requestError)
+        if (active) {
+          setAccountNotificationsError(
+            requestError.response?.data?.message || 'Notifications could not be refreshed. Try again.'
+          )
+        }
+      } finally {
+        checkingUnreadCount = false
+      }
+    }
+    const connectNotificationStream = async () => {
+      try {
+        await listenForNotificationUpdates({
+          token,
+          signal: streamController.signal,
+          onNotification: loadNotifications,
+        })
+        reconnectDelay = 1_000
+      } catch (streamError) {
+        if (!active || streamError.name === 'AbortError') return
+        console.error('Live notifications could not connect:', streamError)
+      }
+      if (!active) return
+      reconnectTimer = window.setTimeout(connectNotificationStream, reconnectDelay)
+      reconnectDelay = Math.min(reconnectDelay * 2, 15_000)
     }
     accountNotificationsLoaderRef.current = loadNotifications
 
     loadNotifications()
-    const interval = window.setInterval(loadNotifications, 20_000)
+    connectNotificationStream()
+    const unreadCountInterval = window.setInterval(checkUnreadNotificationCount, 5_000)
+    const reconciliationInterval = window.setInterval(loadNotifications, 20_000)
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') loadNotifications()
+      if (document.visibilityState === 'visible') {
+        loadNotifications()
+        checkUnreadNotificationCount()
+      }
     }
     window.addEventListener('focus', loadNotifications)
     document.addEventListener('visibilitychange', refreshWhenVisible)
@@ -211,7 +302,10 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
     return () => {
       active = false
       accountNotificationsLoaderRef.current = null
-      window.clearInterval(interval)
+      streamController.abort()
+      window.clearTimeout(reconnectTimer)
+      window.clearInterval(unreadCountInterval)
+      window.clearInterval(reconciliationInterval)
       window.removeEventListener('focus', loadNotifications)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       window.removeEventListener('farmtrade:notifications-updated', loadNotifications)
@@ -268,6 +362,7 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
     try {
       await markAllNotificationsRead()
       const readAt = new Date().toISOString()
+      accountNotificationUnreadCountRef.current = 0
       setAccountNotifications((current) => ({
         ...current,
         unreadCount: 0,
@@ -296,9 +391,20 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
           <NavLink to="/" end className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`}>Home</NavLink>
           <NavLink to="/browse" className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`}>Browse livestock</NavLink>
           <Link className="primary-nav-link" to="/#categories">Categories</Link>
-          <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/about">About</NavLink>
-          <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/contact">Contact</NavLink>
-          <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/help">Help center</NavLink>
+          {token ? (
+            <NavLink
+              className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`}
+              to={primaryWorkspaceLink.to}
+            >
+              {primaryWorkspaceLink.label}
+            </NavLink>
+          ) : (
+            <>
+              <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/about">About</NavLink>
+              <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/contact">Contact</NavLink>
+              <NavLink className={({ isActive }) => `primary-nav-link${isActive ? ' is-active' : ''}`} to="/help">Help center</NavLink>
+            </>
+          )}
         </nav>
 
         <div className={`header-actions${isAccountRole && token ? ' has-account-notifications' : ''}`}>
@@ -523,6 +629,29 @@ const Navbar = ({ favorites = [], favoritesCount = favorites.length }) => {
         placement={accountToast?.placement}
         onDismiss={dismissAccountToast}
       />
+      {hasMobileBottomNavigation && createPortal(
+        <nav className="mobile-bottom-navigation" aria-label="Quick navigation">
+          {mobileBottomItems.map(({ label, to, Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) => `mobile-bottom-link${isActive ? ' is-active' : ''}`}
+              aria-label={label === 'Favorites' ? `Favorites, ${favoritesCount} saved` : undefined}
+              onClick={closeMenu}
+            >
+              <Icon size={19} strokeWidth={1.9} aria-hidden="true" />
+              <span>{label}</span>
+              {label === 'Favorites' && favoritesCount > 0 && (
+                <span className="mobile-bottom-count" aria-hidden="true">
+                  {favoritesCount > 99 ? '99+' : favoritesCount}
+                </span>
+              )}
+            </NavLink>
+          ))}
+        </nav>,
+        document.body,
+      )}
     </header>
   )
 }

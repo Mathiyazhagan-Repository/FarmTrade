@@ -11,6 +11,7 @@ import {
   Send,
   Star,
   ShieldCheck,
+  Truck,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import api from '../../Services/api'
@@ -20,6 +21,7 @@ import {
   getPurchaseRequest,
   getSellerPurchaseRequest,
   updateSellerPurchaseRequest,
+  simulatePurchaseRequestPayment,
 } from '../../Services/purchaseRequests'
 import Button from '../../Components/UI/Button'
 import ConfirmationDialog from '../../Components/UI/ConfirmationDialog'
@@ -80,6 +82,8 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const [responseMessage, setResponseMessage] = useState('')
   const [followUpMessage, setFollowUpMessage] = useState('')
   const [saving, setSaving] = useState(false)
+  const [sellerAgreedAmount, setSellerAgreedAmount] = useState('')
+  const [sellerDeliveryFee, setSellerDeliveryFee] = useState('')
   const [cancelOpen, setCancelOpen] = useState(false)
   const [paymentPreviewOpen, setPaymentPreviewOpen] = useState(false)
   const [paymentPreviewStep, setPaymentPreviewStep] = useState('offer')
@@ -115,6 +119,8 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
           : await api.get(`${apiBase}/${id}`)
       setEnquiry(response.data.data)
       setViewer(response.data.viewer)
+      setSellerAgreedAmount(response.data.data.agreedAmount == null ? '' : String(response.data.data.agreedAmount))
+      setSellerDeliveryFee(response.data.data.deliveryFee == null ? '' : String(response.data.data.deliveryFee))
       setLegacyPurchaseApi(response.legacyPurchaseApi === true || response.legacySellerApi === true)
       setReviewData(null)
       setReviewError('')
@@ -199,6 +205,12 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
         status,
         message: responseMessage.trim(),
         ...(isPurchaseRequest ? { sellerTerms: responseMessage.trim() } : {}),
+        ...(isPurchaseRequest && sellerAgreedAmount !== ''
+          ? { agreedAmount: Number(sellerAgreedAmount) }
+          : {}),
+        ...(isPurchaseRequest && sellerDeliveryFee !== ''
+          ? { deliveryFee: Number(sellerDeliveryFee) }
+          : {}),
       }
       const response = isSeller && isPurchaseRequest
         ? await updateSellerPurchaseRequest(id, update)
@@ -320,6 +332,26 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
     }
   }
 
+  const runDemoPayment = async () => {
+      try {
+        setSaving(true)
+        setActionError('')
+        const response = await simulatePurchaseRequestPayment(id)
+        setEnquiry(response.data.data)
+        setPaymentPreviewOpen(false)
+        setToast({
+          title: 'Demo checkout complete',
+          message: 'This was a payment simulation. No money was charged.',
+          type: 'success',
+          placement: 'center',
+        })
+      } catch (requestError) {
+        setActionError(requestError.response?.data?.message || 'The demo checkout could not be completed.')
+      } finally {
+        setSaving(false)
+      }
+  }
+
   if (loading) return <div className="page-shell enquiry-loading" role="status">Loading enquiry…</div>
   if (error || !enquiry) {
     return (
@@ -336,7 +368,9 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   }
 
   const canCancel = viewer === 'buyer' && enquiry.status === 'pending'
-  const canFollowUp = viewer === 'buyer' && ['responded', 'accepted'].includes(enquiry.status)
+  const canFollowUp = viewer === 'buyer' &&
+    ['responded', 'accepted'].includes(enquiry.status) &&
+    !(isPurchaseRequest && enquiry.requestType === 'direct_purchase' && enquiry.status === 'accepted')
   const canSellerUpdate = viewer === 'seller' && availableTransitions.length > 0
   const backPath = isSeller ? (isPurchaseRequest ? '/seller/purchase-requests' : '/seller/enquiries') : isPurchaseRequest ? '/purchase-requests' : '/enquiries'
   const askingPrice = isPurchaseRequest ? enquiry.askingPrice ?? animal?.price : animal?.price
@@ -344,6 +378,7 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
   const askingPriceNegotiable = isPurchaseRequest
     ? enquiry.askingPriceNegotiable ?? animal?.priceNegotiable
     : animal?.priceNegotiable
+  const orderTotal = (enquiry.agreedAmount || 0) + (enquiry.deliveryFee || 0)
   const buyerStatusGuidance = {
     awaiting_payment: {
       title: 'Payment is arranged directly with the seller',
@@ -383,6 +418,20 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
         </span>
       </header>
 
+      {isPurchaseRequest && viewer === 'buyer' && !['completed', 'rejected', 'cancelled', 'closed'].includes(enquiry.status) && (
+        <section className="purchase-history-status-note" role="note">
+          <span className="purchase-history-status-note-icon" aria-hidden="true">
+            <ShieldCheck size={18} />
+          </span>
+          <div>
+            <h2>This request is still open</h2>
+            <p>
+              Created {formatEnquiryDate(enquiry.createdAt, true)}. Only one open request is allowed per listing. Resolve this request before starting another, and confirm completion only after the livestock handover and direct payment.
+            </p>
+          </div>
+        </section>
+      )}
+
       {isCompletedPurchase && (
         <section className="purchase-completed-banner" aria-labelledby="purchase-completed-heading">
           <span className="purchase-completed-icon" aria-hidden="true"><Check size={21} /></span>
@@ -390,6 +439,11 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
             <p className="section-kicker">Transaction complete</p>
             <h2 id="purchase-completed-heading">Both you and the seller confirmed completion</h2>
             <p>The livestock handover and payment were confirmed directly. FarmTrade did not process or verify payment.</p>
+            {animal?._id && animal.availability === 'available' ? (
+              <Link className="text-link" to={`/details/${animal._id}`}>Request this listing again</Link>
+            ) : (
+              <p>This listing is no longer available. Contact the seller to ask whether more livestock is available.</p>
+            )}
           </div>
           <p className="purchase-completed-date">Completed {formatEnquiryDate(completionDate, true)}</p>
         </section>
@@ -539,6 +593,57 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
                 </section>
               )}
 
+          {isPurchaseRequest && enquiry.fulfillmentMethod && (
+            <section className="purchase-order-method-panel" aria-labelledby="purchase-order-method-heading">
+              <div className="purchase-order-method-heading">
+                {enquiry.fulfillmentMethod === 'delivery'
+                  ? <Truck size={19} aria-hidden="true" />
+                  : <MapPin size={19} aria-hidden="true" />}
+                <div>
+                  <p className="section-kicker">Handover and payment</p>
+                  <h2 id="purchase-order-method-heading">
+                    {enquiry.fulfillmentMethod === 'pickup' ? 'Collect at the seller’s farm' : 'Seller-arranged delivery'}
+                  </h2>
+                </div>
+              </div>
+              <dl>
+                <div><dt>Payment choice</dt><dd>{enquiry.paymentMethod === 'demo_online' ? 'Online checkout demo' : enquiry.paymentMethod === 'cash_on_delivery' ? 'Cash at handover' : 'Not selected'}</dd></div>
+                <div><dt>Animal amount</dt><dd>{enquiry.agreedAmount ? formatCurrency(enquiry.agreedAmount) : 'Seller confirmation needed'}</dd></div>
+                <div><dt>Delivery fee</dt><dd>{enquiry.fulfillmentMethod === 'pickup' ? '₹0 · free pickup' : enquiry.deliveryFee == null ? 'Waiting for seller quote' : formatCurrency(enquiry.deliveryFee)}</dd></div>
+                {enquiry.agreedAmount > 0 && (enquiry.fulfillmentMethod === 'pickup' || enquiry.deliveryFee != null) && (
+                  <div className="purchase-order-total"><dt>Estimated total</dt><dd>{formatCurrency(orderTotal)}</dd></div>
+                )}
+              </dl>
+              {enquiry.deliveryAddress && viewer === 'seller' && (
+                <address className="purchase-order-address">
+                  <strong>{enquiry.deliveryAddress.fullName}</strong>
+                  <span>{enquiry.deliveryAddress.addressLine}, {enquiry.deliveryAddress.locality}, {enquiry.deliveryAddress.city}, {enquiry.deliveryAddress.district}, {enquiry.deliveryAddress.state} {enquiry.deliveryAddress.pinCode}</span>
+                  {enquiry.deliveryAddress.landmark && <span>Landmark: {enquiry.deliveryAddress.landmark}</span>}
+                  <span>{enquiry.deliveryAddress.phone}</span>
+                </address>
+              )}
+              {enquiry.requestType === 'negotiation' && enquiry.negotiationExpiresAt && ['pending', 'responded'].includes(enquiry.status) && (
+                <p className="purchase-negotiation-deadline">Negotiation closes {formatEnquiryDate(enquiry.negotiationExpiresAt, true)}.</p>
+              )}
+              {enquiry.requestType === 'direct_purchase' && enquiry.negotiationExpiresAt && ['pending', 'responded'].includes(enquiry.status) && (
+                <p className="purchase-negotiation-deadline">The seller response period ends {formatEnquiryDate(enquiry.negotiationExpiresAt, true)}.</p>
+              )}
+              {enquiry.status === 'accepted' && enquiry.paymentMethod === 'demo_online' && enquiry.negotiationExpiresAt && (
+                <p className="purchase-negotiation-deadline">Complete demo checkout by {formatEnquiryDate(enquiry.negotiationExpiresAt, true)} to keep this quantity reserved.</p>
+              )}
+              {enquiry.demoPaymentStatus === 'simulated_success' && (
+                <p className="purchase-demo-status" role="status">Demo checkout simulated. No real payment was taken or verified.</p>
+              )}
+              {enquiry.paymentMethod === 'cash_on_delivery' && (
+                <p className="purchase-demo-status">
+                  {enquiry.status === 'accepted'
+                    ? 'Pay cash directly to the seller at handover. FarmTrade does not collect or verify it.'
+                    : 'Cash is your selected method. Pay the seller only at handover after the order is accepted.'}
+                </p>
+              )}
+            </section>
+          )}
+
           {isPurchaseRequest && viewer === 'buyer' && enquiry.status === 'accepted' && (
             <section className="purchase-next-step" aria-labelledby="purchase-next-step-heading">
               <span className="purchase-next-step-icon" aria-hidden="true">
@@ -546,12 +651,28 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
               </span>
               <div className="purchase-next-step-copy">
                 <p className="section-kicker">Seller accepted</p>
-                <h2 id="purchase-next-step-heading">Review the next step</h2>
-                <p>Confirm the final amount and pickup details with the seller before arranging payment.</p>
+                <h2 id="purchase-next-step-heading">
+                  {enquiry.paymentMethod === 'demo_online' ? 'Review your demo checkout' : 'Your order is ready to arrange'}
+                </h2>
+                <p>
+                  {enquiry.fulfillmentMethod === 'delivery'
+                    ? 'Review the seller’s delivery fee and address before continuing.'
+                    : 'Pickup is free. Confirm the final amount and collection details with the seller.'}
+                </p>
               </div>
-              <Button type="button" onClick={openPaymentPreview}>
-                Preview payment steps <ArrowRight size={16} aria-hidden="true" />
-              </Button>
+              {enquiry.paymentMethod === 'demo_online' && enquiry.demoPaymentStatus !== 'simulated_success' ? (
+                <Button type="button" onClick={openPaymentPreview} disabled={enquiry.agreedAmount == null || (enquiry.fulfillmentMethod === 'delivery' && enquiry.deliveryFee == null)}>
+                  Continue to demo checkout <ArrowRight size={16} aria-hidden="true" />
+                </Button>
+              ) : null}
+              {!enquiry.paymentMethod && (
+                <Button type="button" onClick={openPaymentPreview}>
+                  Preview payment steps <ArrowRight size={16} aria-hidden="true" />
+                </Button>
+              )}
+              {enquiry.paymentMethod === 'cash_on_delivery' && (
+                <p className="purchase-next-step-note"><ShieldCheck size={15} aria-hidden="true" />Pay the seller directly when the livestock is handed over.</p>
+              )}
               <p className="purchase-next-step-note">
                 <ShieldCheck size={15} aria-hidden="true" />
                 Prototype only. No payment will be taken.
@@ -691,6 +812,46 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
                   onChange={(event) => setResponseMessage(event.target.value)}
                 />
               </FormField>
+              {isPurchaseRequest && (
+                <div className="purchase-seller-quote-fields">
+                  <FormField
+                    id="purchase-seller-agreed-amount"
+                    label="Final animal amount (₹)"
+                    hint={enquiry.requestType === 'direct_purchase'
+                      ? 'The listed-price order amount is fixed.'
+                      : 'Set the final amount for the requested quantity.'}
+                  >
+                    <input
+                      id="purchase-seller-agreed-amount"
+                      className="form-control"
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      value={sellerAgreedAmount}
+                      onChange={(event) => setSellerAgreedAmount(event.target.value)}
+                      disabled={enquiry.requestType === 'direct_purchase' || saving}
+                    />
+                  </FormField>
+                  {enquiry.fulfillmentMethod === 'delivery' && (
+                    <FormField
+                      id="purchase-seller-delivery-fee"
+                      label="Delivery fee (₹)"
+                      hint="Quote the delivery cost for the buyer’s saved address. Enter 0 if delivery is free."
+                    >
+                      <input
+                        id="purchase-seller-delivery-fee"
+                        className="form-control"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={sellerDeliveryFee}
+                        onChange={(event) => setSellerDeliveryFee(event.target.value)}
+                        disabled={saving}
+                      />
+                    </FormField>
+                  )}
+                </div>
+              )}
               <div className="enquiry-action-buttons">
                 {availableTransitions.includes('responded') && (
                   <Button type="button" onClick={() => updateSellerStatus('responded')} disabled={saving || responseMessage.trim().length < 10}>
@@ -698,7 +859,16 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
                   </Button>
                 )}
                 {availableTransitions.includes('accepted') && (
-                  <Button type="button" variant="secondary" onClick={() => updateSellerStatus('accepted')} disabled={saving}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => updateSellerStatus('accepted')}
+                    disabled={saving || (
+                      isPurchaseRequest &&
+                      ((enquiry.requestType !== 'direct_purchase' && !sellerAgreedAmount) ||
+                        (enquiry.fulfillmentMethod === 'delivery' && sellerDeliveryFee === ''))
+                    )}
+                  >
                     {isPurchaseRequest ? 'Accept request' : 'Accept enquiry'}
                   </Button>
                 )}
@@ -799,18 +969,40 @@ const EnquiryDetails = ({ mode = 'buyer', purchaseRequests = false }) => {
       />
       <Modal
         open={paymentPreviewOpen}
-        title="Payment flow preview"
-        description="Review the steps after the seller accepts your request."
+        title={isPurchaseRequest && enquiry.paymentMethod ? 'Demo checkout' : 'Payment flow preview'}
+        description={isPurchaseRequest && enquiry.paymentMethod
+          ? 'Review the seller-confirmed order total. This checkout is simulated and will not charge you.'
+          : 'Review the steps after the seller accepts your request.'}
         centered
         onClose={() => setPaymentPreviewOpen(false)}
       >
         <div className="payment-preview">
           <div className="payment-preview-banner">
             <LockKeyhole size={16} aria-hidden="true" />
-            <span>Prototype only</span>
-            <strong>No payment will be taken</strong>
+            <span>Demo environment</span>
+            <strong>No money is collected</strong>
           </div>
-          {paymentPreviewStep === 'offer' ? (
+          {isPurchaseRequest && enquiry.paymentMethod ? (
+            <div className="payment-preview-step payment-preview-checkout">
+              <div className="payment-preview-order-row"><span>Livestock</span><strong>{animal?.title || 'Purchase request'}</strong></div>
+              <div className="payment-preview-order-row"><span>Quantity</span><strong>{enquiry.requestedQuantity || 1}</strong></div>
+              <div className="payment-preview-order-row"><span>Handover</span><strong>{enquiry.fulfillmentMethod === 'pickup' ? 'Seller pickup · Free' : 'Seller-arranged delivery'}</strong></div>
+              <div className="payment-preview-order-row"><span>Animal amount</span><strong>{formatCurrency(enquiry.agreedAmount || 0)}</strong></div>
+              <div className="payment-preview-order-row"><span>Delivery fee</span><strong>{formatCurrency(enquiry.fulfillmentMethod === 'pickup' ? 0 : enquiry.deliveryFee || 0)}</strong></div>
+              <div className="payment-preview-order-total"><span>Total</span><strong>{formatCurrency(orderTotal)}</strong></div>
+              {enquiry.paymentMethod === 'cash_on_delivery' ? (
+                <p className="payment-preview-instruction">Cash is paid directly to the seller at handover. This demo only records your selected method; it does not collect cash.</p>
+              ) : (
+                <>
+                  <p className="payment-preview-instruction">In a live marketplace this step would open a secure payment provider. This demo only records a simulated success for testing; no charge, receipt, or verified payment is created.</p>
+                  <Button type="button" onClick={runDemoPayment} disabled={saving}>
+                    <CreditCard size={16} aria-hidden="true" /> {saving ? 'Simulating…' : 'Simulate online payment'}
+                  </Button>
+                </>
+              )}
+              {enquiry.paymentMethod === 'cash_on_delivery' && <Button type="button" variant="secondary" onClick={() => setPaymentPreviewOpen(false)}>Back to order</Button>}
+            </div>
+          ) : paymentPreviewStep === 'offer' ? (
             <form className="payment-preview-step" onSubmit={continuePaymentPreview}>
               <div className="payment-preview-offer">
                 <span>Seller’s accepted reply</span>

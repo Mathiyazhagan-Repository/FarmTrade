@@ -25,6 +25,17 @@ The backend sends a JSON `POST` with `to`, `subject`, and `text`, using the webh
 
 Login continues to use email and a fixed 24-hour session. There is no remember-me option.
 
+## Authentication abuse protection
+
+Authentication endpoints are rate-limited by client IP: registration allows 5 attempts
+per hour, login allows 10 attempts per 15 minutes, and password recovery allows 5
+combined forgot/reset attempts per hour. Limits return `429` with a retry response.
+The default rate-limit store is in memory and is per application process; production
+deployments with multiple instances need a shared store or equivalent upstream limits.
+The Express proxy trust setting expects exactly one trusted reverse proxy. Adjust it
+if the deployment topology differs, and do not expose the API directly around that proxy.
+The backend now requires Node.js 20.19.0 or newer.
+
 ## Buyer account management
 
 These authenticated routes are limited to regular user accounts. The backend derives account ownership from the verified session and does not accept a user ID from the request body.
@@ -64,12 +75,15 @@ Enquiries are purchase requests attached to a public, available listing. Buyers 
 - `GET /api/enquiries/seller` lists enquiries for the signed-in active seller.
 - `PUT /api/enquiries/:id/respond` lets the seller reply, accept, reject, or close an enquiry. A reply is required when moving to `responded`.
 - The buyer-facing purchase-request aliases are `POST /api/purchase-requests`, `GET /api/purchase-requests/my`, `GET /api/purchase-requests/:id`, `PUT /api/purchase-requests/:id/cancel`, and `PUT /api/purchase-requests/:id/follow-up`. They use the same authenticated request records and lifecycle as enquiries.
+- Purchase submissions may include `requestType` (`direct_purchase` or `negotiation`), `requestedQuantity`, `fulfillmentMethod` (`pickup` or `delivery`), `paymentMethod` (`demo_online` or `cash_on_delivery`), and a buyer-owned `deliveryAddressId` for delivery. Pickup is saved with a zero delivery fee. A delivery fee is never guessed; the seller must quote it before accepting a delivery order.
+- Direct purchase requests use the listing price and reserve the requested quantity atomically. Negotiation requests reserve their selected quantity for up to three days. Rejected, cancelled, closed, and expired requests release the reserved quantity. Expiration is processed on backend startup and every minute; accepted requests do not expire.
+- Buyers with an accepted `demo_online` request may call `PUT /api/purchase-requests/:id/demo-payment` after the final price and any delivery fee are confirmed. The endpoint only records `demoPaymentStatus: simulated_success`; it does not charge a payment method, create a verified transaction, or change payment status. Cash-at-handover records only the buyer's selection and is not reported as paid.
 
-The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; a buyer may follow up from `responded` or `accepted`, returning that enquiry to `pending`; `responded` may also move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and conversation messages. Requests snapshot the listing's asking price and unit on creation; this is not an agreed transaction amount.
+The lifecycle is `pending` → `responded`, `accepted`, or `rejected`; a buyer may follow up from `responded` or an unstarted negotiated request in `accepted`, returning it to `pending`; `responded` may also move to `accepted`, `rejected`, or `closed`; `accepted` may move to `closed`. Buyers can cancel only while pending. Rejected, cancelled, and closed enquiries are terminal. Status history records who made each change and conversation messages. Requests snapshot the listing's asking price and unit on creation. Each buyer can have only one open request for a listing at a time. After it is completed, the buyer can submit another request if the listing is still available.
 
-An open buyer/listing pair is protected by a partial unique index, so duplicate pending, responded, or accepted enquiries cannot be created. Before provisioning the index on existing data, resolve any duplicate open requests. Admin review state is stored separately from seller/buyer lifecycle status.
+An open buyer/listing pair is protected by a partial unique index that excludes completed requests, so a buyer can make another request after completing the previous one. Admin review state is stored separately from seller/buyer lifecycle status.
 The older `POST /api/inquiries/animals/:animalId/purchase-requests` path remains available for existing clients.
-FarmTrade does not support online checkout, payment verification, or shipment tracking. Seller acceptance starts a seller-only fulfillment tracker, not a confirmed sale or reservation. Sellers may record an agreed amount reported by them and pickup or seller-arranged transport details; FarmTrade does not verify those details or payments. Buyers and sellers must still confirm completion separately.
+FarmTrade has a demo-only checkout flow; no real online checkout or payment provider is configured. Seller acceptance starts fulfillment tracking. Listing quantities on direct and negotiated purchase requests are reserved until the request is completed or released. Sellers confirm negotiated prices and quote delivery fees; buyers review the fee before running the demo checkout. Delivery-address snapshots are visible only to the buyer and the seller who owns the request. FarmTrade does not provide shipment tracking or verify cash payments. Buyers and sellers must still confirm completion separately.
 
 ## Transaction completion and buyer reviews
 
@@ -85,6 +99,12 @@ Purchase requests are not completed when a seller accepts them. After arranging 
 - `PUT /api/reviews/:id` and `DELETE /api/reviews/:id` edit or delete only the signed-in buyer's review.
 
 The review collection has a unique index on `purchaseRequest` to prevent duplicate feedback, including concurrent submissions. Seller ratings are calculated from these verified transaction reviews; listing approval reviews are a separate admin workflow. Provision the review indexes during deployment if automatic Mongoose index creation is disabled.
+
+## Seller earnings and transaction records
+
+- `GET /api/seller/earnings` returns server-calculated transaction counts and seller-reported agreed amounts for the authenticated seller. It accepts `status` (`all`, `active`, `awaiting_payment`, `completed`, or `cancelled`), `page`, and `limit` (1–50).
+
+FarmTrade currently has no online payment processing, payment verification, refund tracking, configured platform fees, or seller payouts. The `completedReportedAmount` total sums seller-reported agreed amounts on mutually completed requests; it is not verified income or a payout balance. `awaitingDirectPayment` counts requests whose status is `awaiting_payment`; it does not assert that money is due or that a payment was made. Transaction records expose no payment secrets or buyer contact details.
 
 ## Help center and customer support
 
@@ -102,6 +122,7 @@ Notifications are authenticated and scoped to the signed-in buyer or seller. Eac
 
 - `GET /api/notifications` returns the latest 30 notifications and the unread count.
 - `GET /api/notifications/unread-count` returns the signed-in recipient's unread count.
+- `GET /api/notifications/stream` streams newly created notifications to the signed-in account; clients can use unread-count polling as a fallback.
 - `PUT /api/notifications/:id/read` marks one of the recipient's notifications as read. The legacy `PATCH` method remains supported.
 - `PUT /api/notifications/read-all` marks all of the recipient's unread notifications as read. The legacy `PATCH` method remains supported.
 - `DELETE /api/notifications/:id` deletes one of the recipient's notifications.
@@ -160,9 +181,9 @@ Order tracking is stored on its source purchase request so request ownership and
 
 - `GET /api/seller/orders` lists only orders belonging to the authenticated seller and supports `status`, `search`, `page`, and `limit` (maximum 50).
 - `GET /api/seller/orders/:id` returns order details and buyer contact information only to the seller who owns the request.
-- `PATCH /api/seller/orders/:id` accepts permitted fulfillment changes and seller-entered `fulfillmentMethod`, `agreedAmount`, `pickupInstructions`, and `deliveryInfo`.
+- `PATCH /api/seller/orders/:id` accepts permitted fulfillment changes and seller-entered `fulfillmentMethod`, `agreedAmount`, `deliveryFee`, `pickupInstructions`, and `deliveryInfo`.
 - Fulfillment progresses from `new` to `processing`, then to `ready_for_pickup` for pickup/local transport or `in_transit` for seller-arranged transport. Sellers cannot set `completed`; both parties must use the existing completion-confirmation workflow.
-- `paymentStatus` is always `off_platform_unverified`. The order API rejects attempts to change payment status. Local transport and delivery are seller-arranged; FarmTrade does not provide carrier or shipment tracking.
+- `paymentStatus` is always `off_platform_unverified`. Demo checkout state is displayed separately and never implies a real payment. The order API rejects attempts to change payment status. Local transport and delivery are seller-arranged; FarmTrade does not provide carrier or shipment tracking.
 - Sellers may cancel before the handover is in transit. Updates are ownership-scoped and use a conditional write to reject stale concurrent changes.
 
 The `PurchaseRequest` collection has a seller/fulfillment-status index for order queues. Provision the index during deployment if automatic Mongoose index creation is disabled.

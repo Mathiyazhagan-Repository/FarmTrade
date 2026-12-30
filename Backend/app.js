@@ -18,6 +18,7 @@ import cors from 'cors'
 import path from 'path'
 const app = express();
 
+app.set('trust proxy', 1) // Production API traffic arrives through one trusted proxy.
 app.use(cors())
 
 app.use(express.json());

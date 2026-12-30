@@ -14,6 +14,7 @@ import {
     getSellerPurchaseRequests,
     getSellerPurchaseRequest,
     replyToEnquiry,
+    simulatePurchaseRequestPayment,
     updateSellerEnquiry,
     updateSellerPurchaseRequest
 } from "../Controllers/enquiryController.js";
@@ -69,7 +70,7 @@ beforeEach(() => {
     replaceMethod(Notification, "bulkWrite", async () => ({}));
 });
 
-test("open enquiries have a partial unique buyer-listing index", () => {
+test("open enquiries have a partial unique buyer-listing index that excludes completed requests", () => {
     const uniqueIndex = PurchaseRequest.schema.indexes().find(([fields, options]) => (
         fields.animal === 1 &&
         fields.buyer === 1 &&
@@ -78,7 +79,11 @@ test("open enquiries have a partial unique buyer-listing index", () => {
     ));
     assert.ok(uniqueIndex);
     assert.ok(uniqueIndex[1].partialFilterExpression.status.$in.includes("responded"));
+    assert.ok(!uniqueIndex[1].partialFilterExpression.status.$in.includes("completed"));
     assert.ok(!uniqueIndex[1].partialFilterExpression.status.$in.includes("cancelled"));
+    assert.ok(PurchaseRequest.schema.indexes().some(([fields]) => (
+        fields.status === 1 && fields.negotiationExpiresAt === 1
+    )));
 });
 
 test("creating an enquiry requires a public available listing and records the buyer status", async () => {
@@ -155,7 +160,308 @@ test("creating an enquiry requires a public available listing and records the bu
     );
 });
 
-test("duplicate submissions return a conflict and do not create another enquiry", async () => {
+test("the same buyer can create a new request after the previous request is completed", async () => {
+    let duplicateFilter;
+    let created;
+    replaceMethod(Animal, "findOne", () => selectQuery({ _id: animalId, seller: sellerId }));
+    replaceMethod(PurchaseRequest, "findOne", (filter) => {
+        duplicateFilter = filter;
+        return selectQuery(null);
+    });
+    replaceMethod(PurchaseRequest, "create", async (input) => {
+        created = { _id: "ffffffffffffffffffffffff", ...input, createdAt: new Date(), updatedAt: new Date() };
+        return created;
+    });
+
+    const res = response();
+    await createEnquiry({
+        params: {},
+        body: { animalId, message: "I would like to know more about this listing." },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 201);
+    assert.equal(created.buyer, buyerId);
+    assert.equal(created.animal, animalId);
+    assert.equal(created.status, "pending");
+    assert.equal(created.completionConfirmations, undefined);
+    assert.deepEqual(created.statusHistory.map(({ status }) => status), ["pending"]);
+    assert.ok(!duplicateFilter.status.$in.includes("completed"));
+});
+
+test("direct pickup orders reserve only requested stock and snapshot a listed-price total", async () => {
+    let created;
+    let inventoryFilter;
+    let inventoryPipeline;
+    replaceMethod(Animal, "findOne", () => selectQuery({
+        _id: animalId,
+        seller: sellerId,
+        title: "Healthy goat",
+        price: 5000,
+        priceUnit: "animal",
+        priceNegotiable: false,
+        quantity: 4
+    }));
+    replaceMethod(PurchaseRequest, "findOne", () => selectQuery(null));
+    replaceMethod(Animal, "findOneAndUpdate", async (filter, update) => {
+        inventoryFilter = filter;
+        inventoryPipeline = update;
+        return { _id: animalId };
+    });
+    replaceMethod(PurchaseRequest, "create", async (input) => {
+        created = { _id: enquiryId, ...input, createdAt: new Date(), updatedAt: new Date() };
+        return created;
+    });
+
+    const res = response();
+    await createEnquiry({
+        params: {},
+        body: {
+            animalId,
+            requestType: "direct_purchase",
+            requestedQuantity: 2,
+            fulfillmentMethod: "pickup",
+            paymentMethod: "demo_online"
+        },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 201);
+    assert.equal(created.status, "pending");
+    assert.equal(created.requestType, "direct_purchase");
+    assert.equal(created.fulfillmentMethod, "pickup");
+    assert.equal(created.deliveryFee, 0);
+    assert.equal(created.agreedAmount, 10000);
+    assert.equal(created.inventoryReserved, true);
+    assert.equal(created.demoPaymentStatus, "not_started");
+    assert.equal(created.paymentStatus, undefined);
+    assert.deepEqual(inventoryFilter, {
+        _id: animalId,
+        availability: "available",
+        reviewStatus: { $in: ["approved", null] },
+        archivedAt: null,
+        $or: [{ quantity: { $gte: 2 } }]
+    });
+    assert.equal(inventoryPipeline[0].$set.quantity.$subtract[1], 2);
+});
+
+test("direct orders reject a stock race without creating an order", async () => {
+    let createCalled = false;
+    replaceMethod(Animal, "findOne", () => selectQuery({
+        _id: animalId,
+        seller: sellerId,
+        price: 5000,
+        priceUnit: "animal",
+        quantity: 1
+    }));
+    replaceMethod(PurchaseRequest, "findOne", () => selectQuery(null));
+    replaceMethod(Animal, "findOneAndUpdate", async () => null);
+    replaceMethod(PurchaseRequest, "create", async () => { createCalled = true; });
+
+    const res = response();
+    await createEnquiry({
+        params: {},
+        body: {
+            animalId,
+            requestType: "direct_purchase",
+            requestedQuantity: 1,
+            fulfillmentMethod: "pickup",
+            paymentMethod: "cash_on_delivery"
+        },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /quantity changed/i);
+    assert.equal(createCalled, false);
+});
+
+test("delivery orders snapshot the buyer address and do not invent a delivery fee", async () => {
+    let created;
+    const savedAddress = {
+        fullName: "Asha Buyer",
+        phone: "+919876543210",
+        addressLine: "12 Farm Road",
+        locality: "Green Village",
+        city: "Madurai",
+        district: "Madurai",
+        state: "Tamil Nadu",
+        pinCode: "625001",
+        landmark: "Near the market"
+    };
+    replaceMethod(Animal, "findOne", () => selectQuery({
+        _id: animalId,
+        seller: sellerId,
+        title: "Healthy goat",
+        price: 5000,
+        priceUnit: "animal",
+        quantity: 3
+    }));
+    replaceMethod(PurchaseRequest, "findOne", () => selectQuery(null));
+    replaceMethod(User, "findById", () => ({
+        select: async () => ({
+            addresses: {
+                id: (addressId) => addressId === "ffffffffffffffffffffffff"
+                    ? savedAddress
+                    : null
+            }
+        })
+    }));
+    replaceMethod(Animal, "findOneAndUpdate", async () => ({ _id: animalId }));
+    replaceMethod(PurchaseRequest, "create", async (input) => {
+        created = { _id: enquiryId, ...input, createdAt: new Date(), updatedAt: new Date() };
+        return created;
+    });
+
+    const res = response();
+    await createEnquiry({
+        params: {},
+        body: {
+            animalId,
+            requestType: "direct_purchase",
+            requestedQuantity: 1,
+            fulfillmentMethod: "delivery",
+            deliveryAddressId: "ffffffffffffffffffffffff",
+            paymentMethod: "cash_on_delivery"
+        },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 201);
+    assert.deepEqual(created.deliveryAddress, {
+        fullName: "Asha Buyer",
+        phone: "+919876543210",
+        addressLine: "12 Farm Road",
+        locality: "Green Village",
+        city: "Madurai",
+        district: "Madurai",
+        state: "Tamil Nadu",
+        pinCode: "625001",
+        landmark: "Near the market"
+    });
+    assert.equal(created.deliveryFee, undefined);
+    assert.equal(created.demoPaymentStatus, "cash_due_at_handover");
+});
+
+test("seller must quote delivery fee before accepting a delivery order", async () => {
+    const request = {
+        _id: enquiryId,
+        animal: animalId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "pending",
+        requestType: "direct_purchase",
+        fulfillmentMethod: "delivery",
+        deliveryFee: null,
+        agreedAmount: 5000,
+        requestedQuantity: 1,
+        askingPrice: 5000,
+        askingPriceUnit: "animal",
+        completionConfirmations: {}
+    };
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOne", async () => request);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => {
+        updateCalled = true;
+    });
+
+    const res = response();
+    await updateSellerPurchaseRequest({
+        params: { id: enquiryId },
+        body: { status: "accepted" },
+        user: { id: sellerId }
+    }, res);
+
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /delivery fee/i);
+    assert.equal(updateCalled, false);
+});
+
+test("seller rejection restores quantity reserved by a purchase request", async () => {
+    let writeFilter;
+    let writeUpdate;
+    let inventoryUpdate;
+    const request = {
+        _id: enquiryId,
+        animal: animalId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "pending",
+        requestType: "negotiation",
+        fulfillmentMethod: "pickup",
+        inventoryReserved: true,
+        requestedQuantity: 2,
+        completionConfirmations: {}
+    };
+    replaceMethod(PurchaseRequest, "findOne", async () => request);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, update) => {
+        writeFilter = filter;
+        writeUpdate = update;
+        return { ...request, status: "rejected", inventoryReserved: false };
+    });
+    replaceMethod(Animal, "updateOne", async (_filter, update) => {
+        inventoryUpdate = update;
+    });
+
+    const res = response();
+    await updateSellerPurchaseRequest({
+        params: { id: enquiryId },
+        body: { status: "rejected" },
+        user: { id: sellerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(writeFilter.inventoryReserved, true);
+    assert.equal(writeUpdate.$set.inventoryReserved, false);
+    assert.equal(inventoryUpdate[0].$set.quantity.$add[1], 2);
+});
+
+test("demo checkout is buyer-scoped and records no verified payment", async () => {
+    let writeFilter;
+    let writeUpdate;
+    const request = {
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "accepted",
+        requestType: "direct_purchase",
+        fulfillmentMethod: "pickup",
+        paymentMethod: "demo_online",
+        demoPaymentStatus: "not_started",
+        agreedAmount: 10000,
+        deliveryFee: 0,
+        completionConfirmations: {},
+        statusHistory: [],
+        createdAt: new Date(),
+        updatedAt: new Date()
+    };
+    replaceMethod(PurchaseRequest, "findOne", async () => request);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, update) => {
+        writeFilter = filter;
+        writeUpdate = update;
+        return {
+            ...request,
+            demoPaymentStatus: update.$set.demoPaymentStatus,
+            demoPaymentCompletedAt: update.$set.demoPaymentCompletedAt
+        };
+    });
+
+    const res = response();
+    await simulatePurchaseRequestPayment({
+        params: { id: enquiryId },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.match(res.body.message, /no real money was charged/i);
+    assert.equal(writeFilter.buyer, buyerId);
+    assert.equal(writeFilter.paymentMethod, "demo_online");
+    assert.equal(writeUpdate.$set.demoPaymentStatus, "simulated_success");
+    assert.equal(writeUpdate.$set.paymentStatus, undefined);
+    assert.equal(res.body.data.demoPaymentStatus, "simulated_success");
+});
+
+test("duplicate submissions return the existing open request", async () => {
     let createCalled = false;
     let ownershipFilter;
     let ownershipUpdate;
@@ -165,10 +471,12 @@ test("duplicate submissions return a conflict and do not create another enquiry"
         return {};
     });
     replaceMethod(Animal, "findOne", () => selectQuery({ _id: animalId, seller: sellerId }));
+    const existingCreatedAt = new Date("2026-12-28T05:15:00.000Z");
     replaceMethod(PurchaseRequest, "findOne", () => selectQuery({
         _id: enquiryId,
         seller: otherUserId,
-        status: "responded"
+        status: "accepted",
+        createdAt: existingCreatedAt
     }));
     replaceMethod(PurchaseRequest, "updateOne", async (filter, update) => {
         ownershipFilter = filter;
@@ -184,8 +492,14 @@ test("duplicate submissions return a conflict and do not create another enquiry"
     }, res);
 
     assert.equal(res.statusCode, 409);
-    assert.match(res.body.message, /already have an open enquiry/i);
+    assert.match(res.body.message, /already have an open purchase request/i);
+    assert.match(res.body.message, /no new request was created/i);
     assert.equal(res.body.existingEnquiryId, enquiryId);
+    assert.deepEqual(res.body.existingEnquiry, {
+        id: enquiryId,
+        status: "accepted",
+        createdAt: existingCreatedAt
+    });
     assert.equal(createCalled, false);
     assert.deepEqual(ownershipFilter, { _id: enquiryId });
     assert.deepEqual(ownershipUpdate, { $set: { seller: sellerId } });
@@ -210,7 +524,7 @@ test("duplicate-key races return a conflict instead of creating parallel enquiri
     }, res);
 
     assert.equal(res.statusCode, 409);
-    assert.match(res.body.message, /already have an open enquiry/i);
+    assert.match(res.body.message, /already have an open purchase request/i);
 });
 
 test("enquiries reject an owner's own listing and short new messages", async () => {

@@ -3,6 +3,7 @@ dotenv.config();
 
 import app from "./app.js";
 import connectDB from './Config/db.js';
+import { startNegotiationExpiryWorker } from "./Utils/negotiationExpiry.js";
 
 const PORT = process.env.PORT || 5000;
 
@@ -12,6 +13,7 @@ const startServer = async () => {
     }
 
     await connectDB();
+    startNegotiationExpiryWorker();
 
     app.listen(PORT, () => {
 

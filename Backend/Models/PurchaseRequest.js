@@ -1,5 +1,20 @@
 import mongoose from "mongoose";
 
+const deliveryAddressSchema = new mongoose.Schema({
+    fullName: String,
+    phone: String,
+    addressLine: String,
+    locality: String,
+    city: String,
+    district: String,
+    state: String,
+    pinCode: String,
+    landmark: {
+        type: String,
+        default: ""
+    }
+}, { _id: false });
+
 const purchaseRequestSchema = new mongoose.Schema(
     {
         animal: {
@@ -33,9 +48,44 @@ const purchaseRequestSchema = new mongoose.Schema(
             min: 1,
             max: 100000
         },
+        inventoryReserved: {
+            type: Boolean,
+            default: false
+        },
         offeredAmount: {
             type: Number,
             min: 1
+        },
+        requestType: {
+            type: String,
+            enum: ["negotiation", "direct_purchase", "delivery_order"],
+            default: "negotiation"
+        },
+        negotiationExpiresAt: {
+            type: Date,
+            default: null
+        },
+        deliveryAddress: {
+            type: deliveryAddressSchema,
+            default: null
+        },
+        deliveryFee: {
+            type: Number,
+            min: 0,
+            default: null
+        },
+        paymentMethod: {
+            type: String,
+            enum: ["demo_online", "cash_on_delivery"]
+        },
+        demoPaymentStatus: {
+            type: String,
+            enum: ["not_started", "simulated_success", "cash_due_at_handover"],
+            default: "not_started"
+        },
+        demoPaymentCompletedAt: {
+            type: Date,
+            default: null
         },
         sellerTerms: {
             type: String,
@@ -102,12 +152,11 @@ const purchaseRequestSchema = new mongoose.Schema(
             },
             actor: {
                 type: mongoose.Schema.Types.ObjectId,
-                ref: "User",
-                required: true
+                ref: "User"
             },
             actorRole: {
                 type: String,
-                enum: ["buyer", "seller"],
+                enum: ["buyer", "seller", "system"],
                 required: true
             },
             message: {
@@ -133,12 +182,11 @@ const purchaseRequestSchema = new mongoose.Schema(
             },
             actor: {
                 type: mongoose.Schema.Types.ObjectId,
-                ref: "User",
-                required: true
+                ref: "User"
             },
             actorRole: {
                 type: String,
-                enum: ["buyer", "seller"],
+                enum: ["buyer", "seller", "system"],
                 required: true
             },
             message: {
@@ -173,5 +221,6 @@ purchaseRequestSchema.index({ seller: 1, status: 1, createdAt: -1 });
 purchaseRequestSchema.index({ seller: 1, fulfillmentStatus: 1, createdAt: -1 });
 purchaseRequestSchema.index({ buyer: 1, createdAt: -1 });
 purchaseRequestSchema.index({ seller: 1, animal: 1 });
+purchaseRequestSchema.index({ status: 1, negotiationExpiresAt: 1 });
 
 export default mongoose.model("PurchaseRequest", purchaseRequestSchema);

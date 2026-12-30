@@ -4,6 +4,11 @@ import PurchaseRequest from "../Models/PurchaseRequest.js";
 import User from "../Models/User.js";
 import { syncSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
 import {
+    NOTIFICATION_FAILURE_MESSAGE,
+    publishNotifications
+} from "../Utils/notifications.js";
+import { releaseListingQuantity } from "../Utils/listingInventory.js";
+import {
     populatePurchaseRequest,
     serializePurchaseRequest
 } from "../Utils/purchaseRequestSerialization.js";
@@ -108,6 +113,11 @@ const serializeSellerOrder = (purchaseRequest) => {
         agreedAmount: data.agreedAmount ?? null,
         amountSource: data.agreedAmount == null ? null : "seller_reported",
         paymentStatus: "off_platform_unverified",
+        paymentMethod: data.paymentMethod || null,
+        demoPaymentStatus: data.demoPaymentStatus || "not_started",
+        demoPaymentCompletedAt: data.demoPaymentCompletedAt || null,
+        deliveryFee: data.deliveryFee ?? null,
+        deliveryAddress: data.deliveryAddress || null,
         pickupInstructions: data.pickupInstructions || "",
         deliveryInfo: data.deliveryInfo || "",
         fulfillmentHistory: (data.fulfillmentHistory || []).map((entry) => ({
@@ -229,6 +239,7 @@ export const updateSellerOrder = async (req, res) => {
         "status",
         "fulfillmentMethod",
         "agreedAmount",
+        "deliveryFee",
         "pickupInstructions",
         "deliveryInfo",
         "note"
@@ -258,9 +269,18 @@ export const updateSellerOrder = async (req, res) => {
         : body.agreedAmount === "" || body.agreedAmount === null
             ? null
             : Number(body.agreedAmount);
+    const deliveryFee = body.deliveryFee === undefined
+        ? undefined
+        : body.deliveryFee === "" || body.deliveryFee === null
+            ? null
+            : Number(body.deliveryFee);
     if (amount !== undefined && amount !== null &&
         (!Number.isFinite(amount) || amount < 1 || amount > 1000000000000)) {
         return sendError(res, 400, "The seller-reported agreed amount must be a positive amount.");
+    }
+    if (deliveryFee !== undefined && deliveryFee !== null &&
+        (!Number.isFinite(deliveryFee) || deliveryFee < 0 || deliveryFee > 1000000000000)) {
+        return sendError(res, 400, "The delivery fee must be zero or a positive amount.");
     }
     const pickupInstructions = body.pickupInstructions === undefined
         ? undefined
@@ -308,17 +328,49 @@ export const updateSellerOrder = async (req, res) => {
         const nextMethod = method === undefined
             ? request.fulfillmentMethod || null
             : method || null;
+        if (
+            request.paymentMethod &&
+            request.fulfillmentMethod &&
+            nextMethod !== request.fulfillmentMethod
+        ) {
+            return sendError(res, 409, "This buyer-selected handover method cannot be changed in seller fulfillment.");
+        }
+        if (
+            request.paymentMethod &&
+            ((amount !== undefined && amount !== request.agreedAmount) ||
+                (deliveryFee !== undefined && deliveryFee !== request.deliveryFee))
+        ) {
+            return sendError(res, 409, "The buyer-confirmed price and delivery fee cannot be changed after order acceptance.");
+        }
         if (method !== undefined && currentStatus !== "new") {
             return sendError(res, 409, "Choose the fulfillment method before processing begins.");
         }
         if (amount !== undefined && currentStatus !== "new") {
             return sendError(res, 409, "The seller-reported amount can only be set before processing begins.");
         }
+        if (deliveryFee !== undefined && currentStatus !== "new") {
+            return sendError(res, 409, "The delivery fee can only be set before processing begins.");
+        }
         if (nextStatus && !transitions[currentStatus]?.includes(nextStatus)) {
             return sendError(res, 409, `This order cannot move from ${currentStatus} to ${nextStatus}.`);
         }
         if (nextStatus === "processing" && !nextMethod) {
             return sendError(res, 409, "Choose pickup or a transport method before processing begins.");
+        }
+        if (
+            nextStatus === "processing" &&
+            request.paymentMethod === "demo_online" &&
+            request.demoPaymentStatus !== "simulated_success"
+        ) {
+            return sendError(res, 409, "The buyer must finish the demo online payment step before processing starts.");
+        }
+        if (
+            nextStatus === "processing" &&
+            request.fulfillmentMethod === "delivery" &&
+            request.deliveryFee == null &&
+            deliveryFee == null
+        ) {
+            return sendError(res, 409, "Add the delivery fee before processing this order.");
         }
         if (nextStatus === "ready_for_pickup" &&
             !["pickup", "local_transport"].includes(nextMethod)) {
@@ -336,8 +388,14 @@ export const updateSellerOrder = async (req, res) => {
         }
 
         const set = {};
+        const releasesInventory = nextStatus === "cancelled" &&
+            request.inventoryReserved &&
+            Number.isInteger(request.requestedQuantity);
+        if (releasesInventory) set.inventoryReserved = false;
         if (method !== undefined) set.fulfillmentMethod = nextMethod;
         if (amount !== undefined) set.agreedAmount = amount;
+        if (nextMethod === "pickup") set.deliveryFee = 0;
+        else if (deliveryFee !== undefined) set.deliveryFee = deliveryFee;
         if (pickupInstructions !== undefined) set.pickupInstructions = pickupInstructions;
         if (deliveryInfo !== undefined) set.deliveryInfo = deliveryInfo;
         if (nextStatus) {
@@ -370,7 +428,8 @@ export const updateSellerOrder = async (req, res) => {
                 status: request.status,
                 fulfillmentStatus: request.fulfillmentStatus ?? null,
                 "completionConfirmations.buyerConfirmedAt": null,
-                "completionConfirmations.sellerConfirmedAt": null
+                "completionConfirmations.sellerConfirmedAt": null,
+                ...(releasesInventory ? { inventoryReserved: true } : {})
             },
             update,
             { new: true, runValidators: true }
@@ -378,15 +437,31 @@ export const updateSellerOrder = async (req, res) => {
         if (!updated) {
             return sendError(res, 409, "This order changed before your update was saved. Refresh and try again.");
         }
+        if (releasesInventory) {
+            await releaseListingQuantity(updated.animal, updated.requestedQuantity);
+        }
         const populated = await populateOrder(PurchaseRequest.findOne({
             _id: updated._id,
             seller: req.user.id
         }));
+        const notificationDelivered = await publishNotifications([{
+            user: updated.buyer,
+            eventKey: `purchase-request:${updated._id}:seller-order:${updated.updatedAt?.getTime?.() || Date.now()}`,
+            type: "enquiry.updated",
+            title: nextStatus
+                ? `Order updated: ${nextStatus.replaceAll("_", " ")}`
+                : "The seller updated your order details",
+            message: "Open your purchase request to review the latest handover and delivery details.",
+            targetPath: `/purchase-requests/${updated._id}`
+        }], "Seller order update");
         return res.status(200).json({
             success: true,
-            message: nextStatus
-                ? `Order updated to ${nextStatus.replaceAll("_", " ")}.`
-                : "Order details saved.",
+            message: notificationDelivered
+                ? nextStatus
+                    ? `Order updated to ${nextStatus.replaceAll("_", " ")}.`
+                    : "Order details saved."
+                : `Order updated. ${NOTIFICATION_FAILURE_MESSAGE}`,
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
             data: serializeSellerOrder(populated || updated)
         });
     } catch (error) {

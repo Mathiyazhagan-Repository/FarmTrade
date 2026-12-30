@@ -46,7 +46,6 @@ const sidebarGroups = {
       label: 'Explore',
       items: [
         { label: 'Become a seller', to: '/seller-onboarding', Icon: Store },
-        { label: 'Cart', Icon: ShoppingBag, soon: true },
       ],
     },
   ],
@@ -78,7 +77,7 @@ const sidebarGroups = {
     {
       label: 'More tools',
       items: [
-        { label: 'Earnings', Icon: BadgeDollarSign, soon: true },
+        { label: 'Earnings', to: '/seller/earnings', Icon: BadgeDollarSign },
         { label: 'Store settings', Icon: Settings, soon: true },
       ],
     },

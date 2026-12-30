@@ -1,54 +1,56 @@
-import React from 'react'
+import { lazy } from 'react'
 import { Routes, Route } from 'react-router-dom'
 
-import AnimalDetails from '../Pages/AnimalDetails/AnimalDetails'
-import Browse from '../Pages/Browse/Browse'
-import Dashboard from '../Pages/Dashboard/Dashboard'
-import Home from '../Pages/Home/Home'
-import ListAnimal from '../Pages/ListAnimal/ListAnimal'
-import Login from '../Pages/Login/Login'
-import NotFound from '../Pages/NotFound/NotFound'
-import Register from '../Pages/Register/Register'
 import MainLayout from '../Layouts/MainLayout'
-import Favorites from '../Pages/Favorites/Favorites'
-import EditAnimal from '../Pages/EditAnimal/EditAnimal'
 import ProtectedRoute from '../Components/ProtectedRoute/ProtectedRoute'
-import Profile from '../Pages/Profile/Profile'
-import SellerOnboarding from '../Pages/SellerOnboarding/SellerOnboarding'
-import SellerApplications from '../Pages/SellerApplications/SellerApplications'
-import CategoryPage from '../Pages/Category/CategoryPage'
-import SellerDirectory from '../Pages/Sellers/SellerDirectory'
-import SellerProfile from '../Pages/Sellers/SellerProfile'
-import SellerProfilePage from '../Pages/SellerProfile/SellerProfile'
-import About from '../Pages/About/About'
-import Contact from '../Pages/Contact/Contact'
-import FAQ from '../Pages/FAQ/FAQ'
-import AdminInbox from '../Pages/AdminInbox/AdminInbox'
-import CategoryManagement from '../Pages/CategoryManagement/CategoryManagement'
-import SellerManagement from '../Pages/SellerManagement/SellerManagement'
-import TestimonialManagement from '../Pages/TestimonialManagement/TestimonialManagement'
-import SellerListings from '../Pages/SellerListings/SellerListings'
-import SellerListingForm from '../Pages/SellerListings/SellerListingForm'
-import SellerListingPreview from '../Pages/SellerListings/SellerListingPreview'
-import SellerOrders from '../Pages/SellerOrders/SellerOrders'
-import SellerOrderDetails from '../Pages/SellerOrders/SellerOrderDetails'
-import SellerReviews from '../Pages/SellerReviews/SellerReviews'
-import ListingReviews from '../Pages/ListingReviews/ListingReviews'
-import ForgotPassword from '../Pages/ForgotPassword/ForgotPassword'
-import ResetPassword from '../Pages/ResetPassword/ResetPassword'
-import ChangePassword from '../Pages/ChangePassword/ChangePassword'
-import AccountLayout from '../Pages/Account/AccountLayout'
-import ProfileSettings from '../Pages/Account/ProfileSettings'
-import AddressesPage from '../Pages/Account/AddressesPage'
-import SecuritySettings from '../Pages/Account/SecuritySettings'
-import Enquiries from '../Pages/Enquiries/Enquiries'
-import EnquiryDetails from '../Pages/Enquiries/EnquiryDetails'
-import Messages from '../Pages/Messages/Messages'
-import Notifications from '../Pages/Notifications/Notifications'
-import MyReviews from '../Pages/MyReviews/MyReviews'
-import ContactSupport from '../Pages/Support/ContactSupport'
-import MySupportRequests from '../Pages/Support/MySupportRequests'
-import SupportRequestDetails from '../Pages/Support/SupportRequestDetails'
+
+const AnimalDetails = lazy(() => import('../Pages/AnimalDetails/AnimalDetails'))
+const Browse = lazy(() => import('../Pages/Browse/Browse'))
+const Dashboard = lazy(() => import('../Pages/Dashboard/Dashboard'))
+const Home = lazy(() => import('../Pages/Home/Home'))
+const ListAnimal = lazy(() => import('../Pages/ListAnimal/ListAnimal'))
+const Login = lazy(() => import('../Pages/Login/Login'))
+const NotFound = lazy(() => import('../Pages/NotFound/NotFound'))
+const Register = lazy(() => import('../Pages/Register/Register'))
+const Favorites = lazy(() => import('../Pages/Favorites/Favorites'))
+const EditAnimal = lazy(() => import('../Pages/EditAnimal/EditAnimal'))
+const Profile = lazy(() => import('../Pages/Profile/Profile'))
+const SellerOnboarding = lazy(() => import('../Pages/SellerOnboarding/SellerOnboarding'))
+const SellerApplications = lazy(() => import('../Pages/SellerApplications/SellerApplications'))
+const CategoryPage = lazy(() => import('../Pages/Category/CategoryPage'))
+const SellerDirectory = lazy(() => import('../Pages/Sellers/SellerDirectory'))
+const SellerProfile = lazy(() => import('../Pages/Sellers/SellerProfile'))
+const SellerProfilePage = lazy(() => import('../Pages/SellerProfile/SellerProfile'))
+const About = lazy(() => import('../Pages/About/About'))
+const Contact = lazy(() => import('../Pages/Contact/Contact'))
+const FAQ = lazy(() => import('../Pages/FAQ/FAQ'))
+const AdminInbox = lazy(() => import('../Pages/AdminInbox/AdminInbox'))
+const CategoryManagement = lazy(() => import('../Pages/CategoryManagement/CategoryManagement'))
+const SellerManagement = lazy(() => import('../Pages/SellerManagement/SellerManagement'))
+const TestimonialManagement = lazy(() => import('../Pages/TestimonialManagement/TestimonialManagement'))
+const SellerListings = lazy(() => import('../Pages/SellerListings/SellerListings'))
+const SellerListingForm = lazy(() => import('../Pages/SellerListings/SellerListingForm'))
+const SellerListingPreview = lazy(() => import('../Pages/SellerListings/SellerListingPreview'))
+const SellerOrders = lazy(() => import('../Pages/SellerOrders/SellerOrders'))
+const SellerOrderDetails = lazy(() => import('../Pages/SellerOrders/SellerOrderDetails'))
+const SellerEarnings = lazy(() => import('../Pages/SellerEarnings/SellerEarnings'))
+const SellerReviews = lazy(() => import('../Pages/SellerReviews/SellerReviews'))
+const ListingReviews = lazy(() => import('../Pages/ListingReviews/ListingReviews'))
+const ForgotPassword = lazy(() => import('../Pages/ForgotPassword/ForgotPassword'))
+const ResetPassword = lazy(() => import('../Pages/ResetPassword/ResetPassword'))
+const ChangePassword = lazy(() => import('../Pages/ChangePassword/ChangePassword'))
+const AccountLayout = lazy(() => import('../Pages/Account/AccountLayout'))
+const ProfileSettings = lazy(() => import('../Pages/Account/ProfileSettings'))
+const AddressesPage = lazy(() => import('../Pages/Account/AddressesPage'))
+const SecuritySettings = lazy(() => import('../Pages/Account/SecuritySettings'))
+const Enquiries = lazy(() => import('../Pages/Enquiries/Enquiries'))
+const EnquiryDetails = lazy(() => import('../Pages/Enquiries/EnquiryDetails'))
+const Messages = lazy(() => import('../Pages/Messages/Messages'))
+const Notifications = lazy(() => import('../Pages/Notifications/Notifications'))
+const MyReviews = lazy(() => import('../Pages/MyReviews/MyReviews'))
+const ContactSupport = lazy(() => import('../Pages/Support/ContactSupport'))
+const MySupportRequests = lazy(() => import('../Pages/Support/MySupportRequests'))
+const SupportRequestDetails = lazy(() => import('../Pages/Support/SupportRequestDetails'))
 
 const AppRoutes = ({
   favorites,
@@ -219,6 +221,11 @@ const AppRoutes = ({
         <Route path="/seller/orders/:id" element={
           <ProtectedRoute allowedRoles={['seller']}>
             <SellerOrderDetails />
+          </ProtectedRoute>
+        } />
+        <Route path="/seller/earnings" element={
+          <ProtectedRoute allowedRoles={['seller']}>
+            <SellerEarnings />
           </ProtectedRoute>
         } />
         <Route path="/seller/reviews" element={

@@ -4,13 +4,15 @@ import {
     getNotifications,
     getUnreadNotificationCount,
     markAllNotificationsRead,
-    markNotificationRead
+    markNotificationRead,
+    streamNotifications
 } from "../Controllers/notificationController.js";
 import { authorize, protect } from "../Middlware/authMiddleware.js";
 
 const router = express.Router();
 
 router.use(protect, authorize("user", "seller"));
+router.get("/stream", streamNotifications);
 router.get("/unread-count", getUnreadNotificationCount);
 router.get("/", getNotifications);
 router.put("/read-all", markAllNotificationsRead);

@@ -6,6 +6,7 @@ import {
     updateSellerAccount
 } from "../Controllers/sellerOnboardingController.js";
 import { getSellerDashboard } from "../Controllers/sellerDashboardController.js";
+import { getSellerEarnings } from "../Controllers/sellerEarningsController.js";
 import {
     addSellerBusinessImages,
     getSellerProfile,
@@ -43,6 +44,7 @@ import {
 const router = express.Router();
 
 router.get("/dashboard", protect, authorize("seller"), getSellerDashboard);
+router.get("/earnings", protect, authorize("seller"), getSellerEarnings);
 router.get("/profile", protect, authorize("seller"), getSellerProfile);
 router.put("/profile", protect, authorize("seller"), updateSellerProfile);
 router.put("/profile/image", protect, authorize("seller"), uploadImage("image"), updateProfileImage);

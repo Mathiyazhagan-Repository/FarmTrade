@@ -7,6 +7,11 @@ import {
     publishNotifications
 } from "../Utils/notifications.js";
 import { syncSellerEnquiryOwners } from "../Utils/enquiryOwnership.js";
+import { expireNegotiationRequest } from "../Utils/negotiationExpiry.js";
+import {
+    releaseListingQuantity,
+    reserveListingQuantity
+} from "../Utils/listingInventory.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
 import {
     normalizePurchaseRequestStatus as normalizedStatus,
@@ -16,6 +21,7 @@ import {
 
 const activeStatuses = ["new", "in_review", "pending", "responded", "accepted", "awaiting_payment", "confirmed"];
 const completionEligibleStatuses = ["accepted", "awaiting_payment", "confirmed"];
+const negotiationWindowMs = 3 * 24 * 60 * 60 * 1000;
 const hasCompletionConfirmation = (request) => Boolean(
     request.completionConfirmations?.buyerConfirmedAt ||
     request.completionConfirmations?.sellerConfirmedAt
@@ -30,33 +36,71 @@ const transitions = {
 const validationError = (res, message) =>
     res.status(400).json({ success: false, message });
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const calculateListingAmount = (animal, quantity) => {
+    if (animal.priceUnit === "kg") {
+        return animal.weightKg > 0 ? animal.price * animal.weightKg * quantity : null;
+    }
+    if (animal.priceUnit === "lot") {
+        return quantity === (animal.quantity || 1) ? animal.price : null;
+    }
+    if (animal.priceUnit === "pair") {
+        return quantity % 2 === 0 ? animal.price * (quantity / 2) : null;
+    }
+    return animal.price * quantity;
+};
+const calculateRequestAmount = (request) => {
+    if (request.askingPrice == null) return null;
+    return calculateListingAmount({
+        price: request.askingPrice,
+        priceUnit: request.askingPriceUnit,
+        quantity: request.animal?.quantity,
+        weightKg: request.animal?.weightKg
+    }, request.requestedQuantity || 1);
+};
+const addressSnapshot = (address) => ({
+    fullName: address.fullName,
+    phone: address.phone,
+    addressLine: address.addressLine,
+    locality: address.locality,
+    city: address.city,
+    district: address.district,
+    state: address.state,
+    pinCode: address.pinCode,
+    landmark: address.landmark || ""
+});
 
 const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res }) => {
+    const releasesInventory = Boolean(
+        enquiry.inventoryReserved && ["rejected", "cancelled", "closed"].includes(status)
+    );
     const startsOrderTracking = actorRole === "seller" &&
         status === "accepted" &&
         !enquiry.fulfillmentStatus;
     const reopensUnstartedOrder = actorRole === "buyer" &&
         status === "pending" &&
         enquiry.status === "accepted" &&
-        enquiry.fulfillmentStatus === "new";
+        enquiry.fulfillmentStatus === "new" &&
+        enquiry.requestType !== "direct_purchase";
     const updated = await PurchaseRequest.findOneAndUpdate(
         {
             _id: enquiry._id,
             status: enquiry.status,
-            [actorRole === "seller" ? "seller" : "buyer"]: actorId
+            [actorRole === "seller" ? "seller" : "buyer"]: actorId,
+            ...(releasesInventory ? { inventoryReserved: true } : {})
         },
         {
             $set: {
                 status,
                 ...(actorRole === "buyer" && status === "pending" ? { sellerResponse: "" } : {}),
+                ...(reopensUnstartedOrder ? {
+                    negotiationExpiresAt: new Date(Date.now() + negotiationWindowMs)
+                } : {}),
                 ...(actorRole === "seller" && message ? { sellerResponse: message } : {}),
                 ...(startsOrderTracking ? { fulfillmentStatus: "new" } : {}),
                 ...(reopensUnstartedOrder ? {
                     fulfillmentStatus: "new",
-                    fulfillmentMethod: null,
                     agreedAmount: null,
-                    pickupInstructions: "",
-                    deliveryInfo: ""
+                    ...(enquiry.fulfillmentMethod === "delivery" ? { deliveryFee: null } : {})
                 } : {})
             },
             $push: {
@@ -91,6 +135,9 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
             success: false,
             message: "This enquiry changed before your update was saved. Refresh and try again."
         });
+    }
+    if (releasesInventory && updated.requestedQuantity) {
+        await releaseListingQuantity(updated.animal, updated.requestedQuantity);
     }
     const recipient = actorRole === "seller" ? updated.buyer : updated.seller;
     const eventTimestamp = new Date(updated.updatedAt || Date.now()).getTime();
@@ -132,15 +179,51 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
 };
 
 export const createEnquiry = async (req, res) => {
+    let reservedQuantity = null;
+    let reservedAnimalId = null;
     const animalId = req.params.animalId || req.body?.animalId;
     if (!mongoose.isValidObjectId(animalId)) {
         return validationError(res, "Listing ID is invalid.");
     }
-    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    const requestType = typeof req.body?.requestType === "string"
+        ? req.body.requestType.trim().toLowerCase()
+        : "negotiation";
+    if (!["negotiation", "direct_purchase", "delivery_order"].includes(requestType)) {
+        return validationError(res, "Choose direct purchase, delivery order, or negotiation.");
+    }
+    const fulfillmentMethod = typeof req.body?.fulfillmentMethod === "string"
+        ? req.body.fulfillmentMethod.trim().toLowerCase()
+        : "";
+    const paymentMethod = typeof req.body?.paymentMethod === "string"
+        ? req.body.paymentMethod.trim().toLowerCase()
+        : "";
+    const deliveryAddressId = req.body?.deliveryAddressId;
+    if (fulfillmentMethod && !["pickup", "delivery"].includes(fulfillmentMethod)) {
+        return validationError(res, "Choose seller pickup or delivery.");
+    }
+    if (paymentMethod && !["demo_online", "cash_on_delivery"].includes(paymentMethod)) {
+        return validationError(res, "Choose demo online payment or cash at handover.");
+    }
+    if (requestType === "direct_purchase" &&
+        (!["pickup", "delivery"].includes(fulfillmentMethod) || !paymentMethod)) {
+        return validationError(res, "Direct purchase requires a handover method and payment method.");
+    }
+    if (requestType === "delivery_order" &&
+        (fulfillmentMethod !== "delivery" || !paymentMethod || !mongoose.isValidObjectId(deliveryAddressId))) {
+        return validationError(res, "Delivery requests need a saved delivery address and payment method.");
+    }
+    const submittedMessage = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    const message = submittedMessage || (
+        requestType === "direct_purchase"
+            ? "I would like to buy this listing at the listed price and collect it from your farm."
+            : requestType === "delivery_order"
+                ? "I would like delivery to my saved address. Please share the delivery fee and arrangements."
+                : ""
+    );
     if (message.length > 1000) {
         return validationError(res, "Enquiry message must be 1,000 characters or fewer.");
     }
-    if (!req.params.animalId && message.length < 10) {
+    if (requestType === "negotiation" && !req.params.animalId && message.length < 10) {
         return validationError(res, "Write a message of at least 10 characters.");
     }
     const requestedQuantity = req.body?.requestedQuantity === undefined || req.body?.requestedQuantity === ""
@@ -153,6 +236,9 @@ export const createEnquiry = async (req, res) => {
         (!Number.isInteger(requestedQuantity) || requestedQuantity < 1 || requestedQuantity > 100000)) {
         return validationError(res, "Requested quantity must be a whole number from 1 to 100000.");
     }
+    if (requestType !== "negotiation" && requestedQuantity === null) {
+        return validationError(res, "Choose the quantity you want to purchase.");
+    }
     if (offeredAmount !== null && (!Number.isFinite(offeredAmount) || offeredAmount < 1)) {
         return validationError(res, "Offered amount must be at least 1.");
     }
@@ -161,7 +247,7 @@ export const createEnquiry = async (req, res) => {
         const animal = await Animal.findOne(withPublicVisibility({
             _id: animalId,
             availability: "available"
-        })).select("_id seller title price priceUnit priceNegotiable quantity");
+        })).select("_id seller title price priceUnit priceNegotiable quantity weightKg");
         if (!animal) {
             return res.status(404).json({
                 success: false,
@@ -183,12 +269,24 @@ export const createEnquiry = async (req, res) => {
         if (requestedQuantity !== null && requestedQuantity > (animal.quantity || 1)) {
             return validationError(res, "Requested quantity exceeds the amount available in this listing.");
         }
+        let deliveryAddress = null;
+        if (fulfillmentMethod === "delivery") {
+            const buyer = await User.findById(req.user.id).select("addresses");
+            const savedAddress = buyer?.addresses?.id(deliveryAddressId);
+            if (!savedAddress) {
+                return validationError(res, "Choose a delivery address saved to your account.");
+            }
+            deliveryAddress = addressSnapshot(savedAddress);
+        }
 
-        const existing = await PurchaseRequest.findOne({
+        let existing = await PurchaseRequest.findOne({
             animal: animal._id,
             buyer: req.user.id,
             status: { $in: activeStatuses }
-        }).select("_id seller status");
+        }).select("_id seller status createdAt requestType negotiationExpiresAt animal requestedQuantity inventoryReserved");
+        if (existing && await expireNegotiationRequest(existing)) {
+            existing = null;
+        }
         if (existing) {
             const sellerId = animal.seller;
             if (sellerId && existing.seller?.toString() !== sellerId.toString()) {
@@ -210,11 +308,35 @@ export const createEnquiry = async (req, res) => {
             }
             return res.status(409).json({
                 success: false,
-                message: "You already have an open enquiry for this listing. Open it to continue the conversation.",
-                existingEnquiryId: existing._id.toString()
+                message: "You already have an open purchase request for this listing. No new request was created. Continue the existing request or resolve it before starting another.",
+                existingEnquiryId: existing._id.toString(),
+                existingEnquiry: {
+                    id: existing._id.toString(),
+                    status: normalizedStatus(existing.status),
+                    createdAt: existing.createdAt || null
+                }
             });
         }
 
+        const amountQuantity = requestedQuantity || 1;
+        const agreedAmount = requestType === "direct_purchase"
+            ? calculateListingAmount(animal, amountQuantity)
+            : null;
+        if (requestType === "direct_purchase" && agreedAmount === null) {
+            return validationError(res, "The selected quantity cannot be priced from this listing. Ask the seller for a quote first.");
+        }
+        const shouldReserveInventory = Boolean(fulfillmentMethod && requestedQuantity);
+        if (shouldReserveInventory) {
+            const reservedListing = await reserveListingQuantity(animal._id, requestedQuantity);
+            if (!reservedListing) {
+                return res.status(409).json({
+                    success: false,
+                    message: "The available quantity changed. Refresh the listing and choose an available quantity."
+                });
+            }
+            reservedQuantity = requestedQuantity;
+            reservedAnimalId = animal._id;
+        }
         const enquiry = await PurchaseRequest.create({
             animal: animal._id,
             seller: animal.seller || null,
@@ -224,6 +346,19 @@ export const createEnquiry = async (req, res) => {
             askingPriceNegotiable: animal.priceNegotiable,
             requestedQuantity,
             offeredAmount,
+            requestType,
+            negotiationExpiresAt: new Date(Date.now() + negotiationWindowMs),
+            ...(fulfillmentMethod ? { fulfillmentMethod } : {}),
+            ...(deliveryAddress ? { deliveryAddress } : {}),
+            ...(fulfillmentMethod === "pickup" ? { deliveryFee: 0 } : {}),
+            ...(paymentMethod ? {
+                paymentMethod,
+                demoPaymentStatus: paymentMethod === "cash_on_delivery"
+                    ? "cash_due_at_handover"
+                    : "not_started"
+            } : {}),
+            ...(agreedAmount !== null ? { agreedAmount } : {}),
+            ...(shouldReserveInventory ? { inventoryReserved: true } : {}),
             message,
             status: "pending",
             reviewStatus: "new",
@@ -233,21 +368,27 @@ export const createEnquiry = async (req, res) => {
                 actorRole: "buyer"
             }]
         });
+        reservedQuantity = null;
+        reservedAnimalId = null;
         const notificationDelivered = await publishNotifications([
             ...(animal.seller ? [{
                 user: animal.seller,
                 eventKey: `enquiry:${enquiry._id}:received`,
                 type: "enquiry.received",
-                title: "A buyer sent an enquiry",
-                message: `A buyer is interested in ${animal.title}.`,
+                title: requestType === "direct_purchase" ? "A buyer placed a pickup order" : "A buyer sent an enquiry",
+                message: requestType === "direct_purchase"
+                    ? `A buyer wants to purchase ${animal.title} at the listed price.`
+                    : `A buyer is interested in ${animal.title}.`,
                 targetPath: `/seller/purchase-requests/${enquiry._id}`
             }] : []),
             {
                 user: req.user.id,
                 eventKey: `enquiry:${enquiry._id}:sent`,
                 type: "enquiry.sent",
-                title: "Your purchase request was sent",
-                message: `Your request about ${animal.title} is with the seller.`,
+                title: requestType === "direct_purchase" ? "Your pickup order was sent" : "Your purchase request was sent",
+                message: requestType === "direct_purchase"
+                    ? `Your order for ${animal.title} is with the seller.`
+                    : `Your request about ${animal.title} is with the seller.`,
                 targetPath: `/purchase-requests/${enquiry._id}`
             }
         ], "New enquiry");
@@ -260,6 +401,13 @@ export const createEnquiry = async (req, res) => {
             data: serializeEnquiry(enquiry)
         });
     } catch (error) {
+        if (reservedQuantity && reservedAnimalId) {
+            try {
+                await releaseListingQuantity(reservedAnimalId, reservedQuantity);
+            } catch (releaseError) {
+                console.error("Reserved listing quantity could not be restored after a failed purchase request:", releaseError);
+            }
+        }
         if (error.code === 11000) {
             let existingEnquiry;
             try {
@@ -267,14 +415,21 @@ export const createEnquiry = async (req, res) => {
                     animal: animalId,
                     buyer: req.user.id,
                     status: { $in: activeStatuses }
-                }).select("_id");
+                }).select("_id status createdAt");
             } catch (lookupError) {
                 console.error("Existing enquiry could not be loaded after a duplicate submission:", lookupError);
             }
             return res.status(409).json({
                 success: false,
-                message: "You already have an open enquiry for this listing. Open it to continue the conversation.",
-                ...(existingEnquiry ? { existingEnquiryId: existingEnquiry._id.toString() } : {})
+                message: "You already have an open purchase request for this listing. No new request was created. Continue the existing request or resolve it before starting another.",
+                ...(existingEnquiry ? {
+                    existingEnquiryId: existingEnquiry._id.toString(),
+                    existingEnquiry: {
+                        id: existingEnquiry._id.toString(),
+                        status: normalizedStatus(existingEnquiry.status),
+                        createdAt: existingEnquiry.createdAt || null
+                    }
+                } : {})
             });
         }
         console.error("Enquiry submission failed:", error);
@@ -465,11 +620,25 @@ export const updateSellerPurchaseRequest = async (req, res) => {
         : typeof req.body?.message === "string"
             ? req.body.message.trim()
             : "";
+    const agreedAmount = req.body?.agreedAmount === undefined || req.body?.agreedAmount === ""
+        ? undefined
+        : Number(req.body.agreedAmount);
+    const deliveryFee = req.body?.deliveryFee === undefined || req.body?.deliveryFee === ""
+        ? undefined
+        : Number(req.body.deliveryFee);
     if (!["responded", "accepted", "rejected", "awaiting_payment", "closed", "cancelled"].includes(status)) {
         return validationError(res, "Choose a valid purchase request update.");
     }
     if (sellerTerms.length > 2000) {
         return validationError(res, "Seller terms must be 2,000 characters or fewer.");
+    }
+    if (agreedAmount !== undefined &&
+        (!Number.isFinite(agreedAmount) || agreedAmount < 1 || agreedAmount > 1000000000000)) {
+        return validationError(res, "The agreed amount must be a positive amount.");
+    }
+    if (deliveryFee !== undefined &&
+        (!Number.isFinite(deliveryFee) || deliveryFee < 0 || deliveryFee > 1000000000000)) {
+        return validationError(res, "The delivery fee must be zero or a positive amount.");
     }
     if (["responded", "awaiting_payment"].includes(status) && sellerTerms.length < 10) {
         return validationError(res, "Add terms or a response of at least 10 characters.");
@@ -487,6 +656,12 @@ export const updateSellerPurchaseRequest = async (req, res) => {
             return res.status(403).json({
                 success: false,
                 message: "You cannot update your own purchase request."
+            });
+        }
+        if (await expireNegotiationRequest(request)) {
+            return res.status(409).json({
+                success: false,
+                message: "The three-day negotiation period ended. This request is now closed."
             });
         }
         if (hasCompletionConfirmation(request)) {
@@ -510,19 +685,49 @@ export const updateSellerPurchaseRequest = async (req, res) => {
                 message: `This purchase request cannot move from ${currentStatus} to ${status}.`
             });
         }
+        const amountToAgree = request.requestType === "direct_purchase"
+            ? request.agreedAmount ?? agreedAmount
+            : agreedAmount ?? request.agreedAmount ?? request.offeredAmount ??
+                calculateRequestAmount(request);
+        const feeToQuote = request.fulfillmentMethod === "pickup"
+            ? 0
+            : deliveryFee ?? request.deliveryFee;
+        if (status === "accepted" &&
+            request.fulfillmentMethod === "delivery" &&
+            feeToQuote == null) {
+            return validationError(res, "Add the delivery fee before accepting this delivery request.");
+        }
+        const releasesInventory = Boolean(
+            request.inventoryReserved && ["rejected", "cancelled", "closed"].includes(status)
+        );
         const updated = await PurchaseRequest.findOneAndUpdate(
             {
                 _id: request._id,
                 status: request.status,
-                seller: req.user.id
+                seller: req.user.id,
+                ...(releasesInventory ? { inventoryReserved: true } : {})
             },
             {
                 $set: {
                     status,
+                    ...(releasesInventory ? { inventoryReserved: false } : {}),
                     sellerTerms: sellerTerms || request.sellerTerms || "",
                     ...(sellerTerms ? { sellerResponse: sellerTerms } : {}),
+                    ...(amountToAgree != null
+                        ? { agreedAmount: amountToAgree }
+                        : {}),
+                    ...(request.fulfillmentMethod === "pickup" || deliveryFee !== undefined
+                        ? { deliveryFee: feeToQuote }
+                        : {}),
                     ...(status === "accepted" && !request.fulfillmentStatus
                         ? { fulfillmentStatus: "new" }
+                        : {}),
+                    ...(status === "accepted"
+                        ? {
+                            negotiationExpiresAt: request.paymentMethod === "demo_online"
+                                ? new Date(Date.now() + negotiationWindowMs)
+                                : null
+                        }
                         : {}),
                     ...(status === "cancelled" && request.fulfillmentStatus
                         ? { fulfillmentStatus: "cancelled" }
@@ -560,6 +765,9 @@ export const updateSellerPurchaseRequest = async (req, res) => {
                 success: false,
                 message: "This purchase request changed before your update was saved. Refresh and try again."
             });
+        }
+        if (releasesInventory && updated.requestedQuantity) {
+            await releaseListingQuantity(updated.animal, updated.requestedQuantity);
         }
         const notificationDelivered = await publishNotifications([{
             user: updated.buyer,
@@ -757,6 +965,97 @@ export const confirmPurchaseRequestCompletion = async (req, res) => {
     }
 };
 
+export const simulatePurchaseRequestPayment = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Purchase request ID is invalid.");
+    }
+
+    try {
+        let request = await PurchaseRequest.findOne({
+            _id: req.params.id,
+            buyer: req.user.id
+        });
+        if (!request) {
+            return res.status(404).json({
+                success: false,
+                message: "Purchase request not found."
+            });
+        }
+        if (request.demoPaymentStatus === "simulated_success") {
+            return res.status(200).json({
+                success: true,
+                message: "Demo payment was already simulated. No money was collected.",
+                data: serializeEnquiry(request)
+            });
+        }
+        if (
+            !completionEligibleStatuses.includes(request.status) ||
+            request.paymentMethod !== "demo_online" ||
+            !(request.agreedAmount > 0) ||
+            (request.fulfillmentMethod === "delivery" &&
+                (request.deliveryFee == null || !request.deliveryAddress))
+        ) {
+            return res.status(409).json({
+                success: false,
+                message: "The seller must accept the order and confirm the final price and delivery fee before the demo checkout can run."
+            });
+        }
+
+        const completedAt = new Date();
+        const updated = await PurchaseRequest.findOneAndUpdate(
+            {
+                _id: request._id,
+                buyer: req.user.id,
+                status: { $in: completionEligibleStatuses },
+                paymentMethod: "demo_online",
+                demoPaymentStatus: { $ne: "simulated_success" },
+                agreedAmount: { $gt: 0 },
+                ...(request.fulfillmentMethod === "delivery"
+                    ? { deliveryFee: { $gte: 0 }, deliveryAddress: { $ne: null } }
+                    : {})
+            },
+            {
+                $set: {
+                    demoPaymentStatus: "simulated_success",
+                    demoPaymentCompletedAt: completedAt,
+                    negotiationExpiresAt: null
+                }
+            },
+            { new: true, runValidators: true }
+        );
+        if (!updated) {
+            return res.status(409).json({
+                success: false,
+                message: "This order changed before the demo payment could be recorded. Refresh and try again."
+            });
+        }
+
+        const notificationDelivered = await publishNotifications([{
+            user: updated.seller,
+            eventKey: `purchase-request:${updated._id}:demo-payment:${completedAt.getTime()}`,
+            type: "enquiry.updated",
+            title: "Buyer completed the demo checkout",
+            message: "This is a simulated payment only. No money was collected or verified.",
+            targetPath: `/seller/orders/${updated._id}`
+        }], "Demo purchase payment");
+
+        return res.status(200).json({
+            success: true,
+            message: notificationDelivered
+                ? "Demo payment simulated successfully. No real money was charged."
+                : `Demo payment was simulated. No real money was charged. ${NOTIFICATION_FAILURE_MESSAGE}`,
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
+            data: serializeEnquiry(updated)
+        });
+    } catch (error) {
+        console.error("Demo purchase payment could not be simulated:", error);
+        return res.status(500).json({
+            success: false,
+            message: "The demo checkout could not be completed right now."
+        });
+    }
+};
+
 export const getEnquiry = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
         return validationError(res, "Enquiry ID is invalid.");
@@ -838,10 +1137,22 @@ export const replyToEnquiry = async (req, res) => {
         if (!enquiry) {
             return res.status(404).json({ success: false, message: "Enquiry not found." });
         }
+        if (await expireNegotiationRequest(enquiry)) {
+            return res.status(409).json({
+                success: false,
+                message: "The three-day negotiation period ended. This request is now closed."
+            });
+        }
         if (hasCompletionConfirmation(enquiry)) {
             return res.status(409).json({
                 success: false,
                 message: "This request cannot be reopened after either party confirms completion."
+            });
+        }
+        if (enquiry.requestType === "direct_purchase" && enquiry.status === "accepted") {
+            return res.status(409).json({
+                success: false,
+                message: "This is a fixed-price order. Contact the seller directly about changes before fulfillment starts."
             });
         }
         if (!["responded", "accepted"].includes(normalizedStatus(enquiry.status))) {

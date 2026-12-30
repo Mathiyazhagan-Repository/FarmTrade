@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import Animal from "../Models/Animal.js";
 import Notification from "../Models/Notification.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
@@ -63,6 +63,10 @@ const requestRecord = (overrides = {}) => ({
 
 afterEach(() => {
     while (restoreMethods.length) restoreMethods.pop()();
+});
+
+beforeEach(() => {
+    replaceMethod(Notification, "bulkWrite", async () => ({}));
 });
 
 test("seller order listing is ownership-scoped and reports workflow counts", async () => {
@@ -208,6 +212,38 @@ test("sellers cannot set payment results or skip fulfillment transitions", async
         user: { id: sellerId }
     }, sellerCompletion);
     assert.equal(sellerCompletion.statusCode, 400);
+    assert.equal(updateCalled, false);
+});
+
+test("sellers cannot change buyer-selected handover or accepted price terms", async () => {
+    let updateCalled = false;
+    replaceMethod(PurchaseRequest, "findOne", async () => requestRecord({
+        paymentMethod: "demo_online",
+        fulfillmentMethod: "pickup",
+        agreedAmount: 10000,
+        deliveryFee: 0
+    }));
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async () => {
+        updateCalled = true;
+    });
+
+    const changedMethod = response();
+    await updateSellerOrder({
+        params: { id: orderId },
+        body: { fulfillmentMethod: "delivery" },
+        user: { id: sellerId }
+    }, changedMethod);
+    assert.equal(changedMethod.statusCode, 409);
+    assert.match(changedMethod.body.message, /buyer-selected handover/i);
+
+    const changedAmount = response();
+    await updateSellerOrder({
+        params: { id: orderId },
+        body: { agreedAmount: 11000 },
+        user: { id: sellerId }
+    }, changedAmount);
+    assert.equal(changedAmount.statusCode, 409);
+    assert.match(changedAmount.body.message, /buyer-confirmed price/i);
     assert.equal(updateCalled, false);
 });
 

@@ -16,17 +16,33 @@ import {
 import { protect } from '../Middlware/authMiddleware.js';
 import { authorize } from '../Middlware/authMiddleware.js';
 import { uploadImage } from '../Middlware/uploadMiddleware.js';
+import { rateLimit } from 'express-rate-limit';
 
 
 const router= express.Router();
 
-router.post('/register',register)
+const createAuthLimiter = (windowMs, limit) => rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+        success: false,
+        message: "Too many attempts. Try again later."
+    }
+});
 
-router.post('/login',login)
+const registrationLimiter = createAuthLimiter(60 * 60 * 1000, 5);
+const loginLimiter = createAuthLimiter(15 * 60 * 1000, 10);
+const passwordRecoveryLimiter = createAuthLimiter(60 * 60 * 1000, 5);
 
-router.post('/forgot-password', forgotPassword)
+router.post('/register', registrationLimiter, register)
 
-router.post('/reset-password', resetPassword)
+router.post('/login', loginLimiter, login)
+
+router.post('/forgot-password', passwordRecoveryLimiter, forgotPassword)
+
+router.post('/reset-password', passwordRecoveryLimiter, resetPassword)
 
 router.get('/me',protect,getMe)
 

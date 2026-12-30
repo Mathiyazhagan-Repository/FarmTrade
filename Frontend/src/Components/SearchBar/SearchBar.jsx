@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Search, X } from 'lucide-react'
 
 const SearchBar = ({
@@ -7,6 +8,10 @@ const SearchBar = ({
   placeholder = 'Search animals, breeds or locations…',
   suggestions = [],
 }) => {
+  const searchId = useId()
+  const inputId = `${searchId}-marketplace-search`
+  const suggestionsId = `${searchId}-marketplace-search-suggestions`
+
   return (
     <form
       className="search-control"
@@ -17,9 +22,9 @@ const SearchBar = ({
       }}
     >
       <Search size={20} aria-hidden="true" />
-      <label className="sr-only" htmlFor="marketplace-search">Search livestock</label>
+      <label className="sr-only" htmlFor={inputId}>Search livestock</label>
       <input
-        id="marketplace-search"
+        id={inputId}
         name="search"
         type="search"
         value={searchTerm}
@@ -27,11 +32,11 @@ const SearchBar = ({
         placeholder={placeholder}
         autoComplete="off"
         aria-autocomplete={suggestions.length ? 'list' : undefined}
-        list={suggestions.length ? 'marketplace-search-suggestions' : undefined}
+        list={suggestions.length ? suggestionsId : undefined}
         maxLength={100}
       />
       {suggestions.length > 0 && (
-        <datalist id="marketplace-search-suggestions">
+        <datalist id={suggestionsId}>
           {suggestions.map((suggestion) => <option value={suggestion} key={suggestion} />)}
         </datalist>
       )}
