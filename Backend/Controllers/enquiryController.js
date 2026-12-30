@@ -14,6 +14,11 @@ import {
 } from "../Utils/listingInventory.js";
 import { withPublicVisibility } from "../Utils/marketplaceQuery.js";
 import {
+    demoPaymentOptions,
+    simulateDemoPayment
+} from "../Services/demoPaymentService.js";
+import { completeOrderIfReady } from "../Utils/orderCompletion.js";
+import {
     normalizePurchaseRequestStatus as normalizedStatus,
     populatePurchaseRequest as populateEnquiry,
     serializePurchaseRequest as serializeEnquiry
@@ -97,6 +102,15 @@ const updateStatus = async ({ enquiry, status, actorId, actorRole, message, res 
                 } : {}),
                 ...(actorRole === "seller" && message ? { sellerResponse: message } : {}),
                 ...(startsOrderTracking ? { fulfillmentStatus: "new" } : {}),
+                ...(enquiry.requestType === "direct_purchase" && status === "accepted"
+                    ? { orderStatus: "confirmed" }
+                    : {}),
+                ...(enquiry.requestType === "direct_purchase" && status === "rejected"
+                    ? { orderStatus: "rejected", paymentStatus: "cancelled" }
+                    : {}),
+                ...(enquiry.requestType === "direct_purchase" && ["cancelled", "closed"].includes(status)
+                    ? { orderStatus: "cancelled", paymentStatus: "cancelled" }
+                    : {}),
                 ...(reopensUnstartedOrder ? {
                     fulfillmentStatus: "new",
                     agreedAmount: null,
@@ -201,7 +215,7 @@ export const createEnquiry = async (req, res) => {
     if (fulfillmentMethod && !["pickup", "delivery"].includes(fulfillmentMethod)) {
         return validationError(res, "Choose seller pickup or delivery.");
     }
-    if (paymentMethod && !["demo_online", "cash_on_delivery"].includes(paymentMethod)) {
+    if (paymentMethod && !["demo_online", "cash", "cash_on_delivery"].includes(paymentMethod)) {
         return validationError(res, "Choose demo online payment or cash at handover.");
     }
     if (requestType === "direct_purchase" &&
@@ -215,11 +229,14 @@ export const createEnquiry = async (req, res) => {
     const submittedMessage = typeof req.body?.message === "string" ? req.body.message.trim() : "";
     const message = submittedMessage || (
         requestType === "direct_purchase"
-            ? "I would like to buy this listing at the listed price and collect it from your farm."
+            ? fulfillmentMethod === "delivery"
+                ? "I would like to buy this listing at the listed price and have it delivered to my saved address."
+                : "I would like to buy this listing at the listed price and collect it from your farm."
             : requestType === "delivery_order"
                 ? "I would like delivery to my saved address. Please share the delivery fee and arrangements."
                 : ""
     );
+    const directOrderHandover = fulfillmentMethod === "delivery" ? "delivery" : "pickup";
     if (message.length > 1000) {
         return validationError(res, "Enquiry message must be 1,000 characters or fewer.");
     }
@@ -247,7 +264,7 @@ export const createEnquiry = async (req, res) => {
         const animal = await Animal.findOne(withPublicVisibility({
             _id: animalId,
             availability: "available"
-        })).select("_id seller title price priceUnit priceNegotiable quantity weightKg");
+        })).select("_id seller title category breed price priceUnit priceNegotiable quantity weightKg image images location pickupLocation");
         if (!animal) {
             return res.status(404).json({
                 success: false,
@@ -353,11 +370,29 @@ export const createEnquiry = async (req, res) => {
             ...(fulfillmentMethod === "pickup" ? { deliveryFee: 0 } : {}),
             ...(paymentMethod ? {
                 paymentMethod,
-                demoPaymentStatus: paymentMethod === "cash_on_delivery"
+                paymentType: paymentMethod === "demo_online" ? "demo" : "cash",
+                paymentStatus: paymentMethod === "demo_online" ? "pending" : "cash_awaiting_payment",
+                demoPaymentStatus: paymentMethod !== "demo_online"
                     ? "cash_due_at_handover"
                     : "not_started"
             } : {}),
             ...(agreedAmount !== null ? { agreedAmount } : {}),
+            ...(requestType === "direct_purchase" ? {
+                animalDetailsSnapshot: {
+                    title: animal.title,
+                    category: animal.category,
+                    breed: animal.breed || "",
+                    price: animal.price,
+                    priceUnit: animal.priceUnit,
+                    quantity: requestedQuantity,
+                    weightKg: animal.weightKg ?? null,
+                    image: animal.image || "",
+                    images: animal.images || []
+                },
+                pickupAddress: animal.pickupLocation || animal.location || "",
+                totalAmount: fulfillmentMethod === "pickup" ? agreedAmount : null,
+                orderStatus: "pending"
+            } : {}),
             ...(shouldReserveInventory ? { inventoryReserved: true } : {}),
             message,
             status: "pending",
@@ -375,9 +410,13 @@ export const createEnquiry = async (req, res) => {
                 user: animal.seller,
                 eventKey: `enquiry:${enquiry._id}:received`,
                 type: "enquiry.received",
-                title: requestType === "direct_purchase" ? "A buyer placed a pickup order" : "A buyer sent an enquiry",
+                title: requestType === "direct_purchase"
+                    ? `A buyer placed a ${directOrderHandover} order`
+                    : requestType === "delivery_order" ? "A buyer requested delivery" : "A buyer sent an enquiry",
                 message: requestType === "direct_purchase"
-                    ? `A buyer wants to purchase ${animal.title} at the listed price.`
+                    ? `A buyer wants to purchase ${animal.title} at the listed price with ${directOrderHandover}.`
+                    : requestType === "delivery_order"
+                        ? `A buyer wants delivery of ${animal.title} to their saved address.`
                     : `A buyer is interested in ${animal.title}.`,
                 targetPath: `/seller/purchase-requests/${enquiry._id}`
             }] : []),
@@ -385,9 +424,13 @@ export const createEnquiry = async (req, res) => {
                 user: req.user.id,
                 eventKey: `enquiry:${enquiry._id}:sent`,
                 type: "enquiry.sent",
-                title: requestType === "direct_purchase" ? "Your pickup order was sent" : "Your purchase request was sent",
+                title: requestType === "direct_purchase"
+                    ? `Your ${directOrderHandover} order was sent`
+                    : requestType === "delivery_order" ? "Your delivery request was sent" : "Your purchase request was sent",
                 message: requestType === "direct_purchase"
-                    ? `Your order for ${animal.title} is with the seller.`
+                    ? `Your ${directOrderHandover} order for ${animal.title} is with the seller.`
+                    : requestType === "delivery_order"
+                        ? `Your delivery request for ${animal.title} is with the seller.`
                     : `Your request about ${animal.title} is with the seller.`,
                 targetPath: `/purchase-requests/${enquiry._id}`
             }
@@ -395,7 +438,11 @@ export const createEnquiry = async (req, res) => {
         return res.status(201).json({
             success: true,
             message: notificationDelivered
-                ? "Your enquiry has been sent to the seller."
+                ? requestType === "direct_purchase"
+                    ? `Your ${directOrderHandover} order request has been sent to the seller.`
+                    : requestType === "delivery_order"
+                        ? "Your delivery request has been sent to the seller."
+                        : "Your enquiry has been sent to the seller."
                 : `Your enquiry was sent. ${NOTIFICATION_FAILURE_MESSAGE}`,
             ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
             data: serializeEnquiry(enquiry)
@@ -713,6 +760,18 @@ export const updateSellerPurchaseRequest = async (req, res) => {
                     ...(releasesInventory ? { inventoryReserved: false } : {}),
                     sellerTerms: sellerTerms || request.sellerTerms || "",
                     ...(sellerTerms ? { sellerResponse: sellerTerms } : {}),
+                    ...(request.requestType === "direct_purchase" && status === "accepted" ? {
+                        orderStatus: "confirmed",
+                        totalAmount: amountToAgree + (feeToQuote ?? 0)
+                    } : {}),
+                    ...(request.requestType === "direct_purchase" && status === "rejected" ? {
+                        orderStatus: "rejected",
+                        paymentStatus: "cancelled"
+                    } : {}),
+                    ...(request.requestType === "direct_purchase" && ["cancelled", "closed"].includes(status) ? {
+                        orderStatus: "cancelled",
+                        paymentStatus: "cancelled"
+                    } : {}),
                     ...(amountToAgree != null
                         ? { agreedAmount: amountToAgree }
                         : {}),
@@ -814,6 +873,12 @@ export const confirmPurchaseRequestCompletion = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Purchase request not found."
+            });
+        }
+        if (request.requestType === "direct_purchase" && request.fulfillmentMethod) {
+            return res.status(409).json({
+                success: false,
+                message: "Confirm livestock receipt after the seller marks the order delivered."
             });
         }
 
@@ -965,9 +1030,103 @@ export const confirmPurchaseRequestCompletion = async (req, res) => {
     }
 };
 
+export const confirmPurchaseRequestReceipt = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return validationError(res, "Purchase request ID is invalid.");
+    }
+
+    try {
+        let request = await PurchaseRequest.findOne({
+            _id: req.params.id,
+            buyer: req.user.id
+        });
+        if (!request) {
+            return res.status(404).json({
+                success: false,
+                message: "Order not found."
+            });
+        }
+        if (request.requestType !== "direct_purchase" || !request.fulfillmentMethod) {
+            return res.status(409).json({
+                success: false,
+                message: "Livestock receipt confirmation is only available for confirmed orders."
+            });
+        }
+        if (!["delivered", "completed"].includes(request.fulfillmentStatus)) {
+            return res.status(409).json({
+                success: false,
+                message: "Confirm receipt after the seller marks the order delivered."
+            });
+        }
+
+        if (!request.buyerReceiptConfirmation) {
+            const confirmedAt = new Date();
+            const updated = await PurchaseRequest.findOneAndUpdate(
+                {
+                    _id: request._id,
+                    buyer: req.user.id,
+                    fulfillmentStatus: "delivered",
+                    buyerReceiptConfirmation: null
+                },
+                { $set: { buyerReceiptConfirmation: confirmedAt } },
+                { new: true, runValidators: true }
+            );
+            request = updated || await PurchaseRequest.findOne({
+                _id: request._id,
+                buyer: req.user.id
+            });
+        }
+        if (!request?.buyerReceiptConfirmation) {
+            return res.status(409).json({
+                success: false,
+                message: "This order changed before receipt could be confirmed. Refresh and try again."
+            });
+        }
+
+        request = await completeOrderIfReady(request, req.user.id, "buyer");
+        const notificationDelivered = await publishNotifications([{
+            user: request.seller,
+            eventKey: `purchase-request:${request._id}:receipt:${request.buyerReceiptConfirmation.getTime?.() || Date.now()}`,
+            type: "enquiry.updated",
+            title: request.status === "completed" ? "Order completed" : "Buyer confirmed livestock receipt",
+            message: request.status === "completed"
+                ? "The buyer confirmed receipt and the payment requirements are complete."
+                : "The buyer confirmed receipt. The order will complete when payment confirmation is recorded.",
+            targetPath: `/seller/orders/${request._id}`
+        }], "Buyer order receipt");
+
+        return res.status(200).json({
+            success: true,
+            message: request.status === "completed"
+                ? "Receipt confirmed and the order is complete."
+                : "Receipt confirmed. The order will complete after payment is confirmed.",
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
+            data: serializeEnquiry(request)
+        });
+    } catch (error) {
+        console.error("Buyer order receipt confirmation failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Livestock receipt could not be confirmed right now."
+        });
+    }
+};
+
 export const simulatePurchaseRequestPayment = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
         return validationError(res, "Purchase request ID is invalid.");
+    }
+    const outcome = typeof req.body?.outcome === "string"
+        ? req.body.outcome.trim().toLowerCase()
+        : "success";
+    const paymentOption = typeof req.body?.paymentOption === "string"
+        ? req.body.paymentOption.trim().toLowerCase()
+        : "upi";
+    if (!["success", "failure"].includes(outcome)) {
+        return validationError(res, "Choose a valid demo payment result.");
+    }
+    if (!demoPaymentOptions.includes(paymentOption)) {
+        return validationError(res, "Choose a valid demo payment option.");
     }
 
     try {
@@ -981,7 +1140,7 @@ export const simulatePurchaseRequestPayment = async (req, res) => {
                 message: "Purchase request not found."
             });
         }
-        if (request.demoPaymentStatus === "simulated_success") {
+        if (request.demoPaymentStatus === "simulated_success" || request.paymentStatus === "paid_demo") {
             return res.status(200).json({
                 success: true,
                 message: "Demo payment was already simulated. No money was collected.",
@@ -1002,12 +1161,14 @@ export const simulatePurchaseRequestPayment = async (req, res) => {
         }
 
         const completedAt = new Date();
-        const updated = await PurchaseRequest.findOneAndUpdate(
+        const demoPaymentUpdate = simulateDemoPayment(outcome, paymentOption, completedAt);
+        let updated = await PurchaseRequest.findOneAndUpdate(
             {
                 _id: request._id,
                 buyer: req.user.id,
                 status: { $in: completionEligibleStatuses },
                 paymentMethod: "demo_online",
+                paymentStatus: { $ne: "paid_demo" },
                 demoPaymentStatus: { $ne: "simulated_success" },
                 agreedAmount: { $gt: 0 },
                 ...(request.fulfillmentMethod === "delivery"
@@ -1016,9 +1177,8 @@ export const simulatePurchaseRequestPayment = async (req, res) => {
             },
             {
                 $set: {
-                    demoPaymentStatus: "simulated_success",
-                    demoPaymentCompletedAt: completedAt,
-                    negotiationExpiresAt: null
+                    ...demoPaymentUpdate,
+                    ...(outcome === "success" ? { negotiationExpiresAt: null } : {})
                 }
             },
             { new: true, runValidators: true }
@@ -1029,21 +1189,28 @@ export const simulatePurchaseRequestPayment = async (req, res) => {
                 message: "This order changed before the demo payment could be recorded. Refresh and try again."
             });
         }
+        if (outcome === "success") {
+            updated = await completeOrderIfReady(updated, req.user.id, "buyer");
+        }
 
-        const notificationDelivered = await publishNotifications([{
-            user: updated.seller,
-            eventKey: `purchase-request:${updated._id}:demo-payment:${completedAt.getTime()}`,
-            type: "enquiry.updated",
-            title: "Buyer completed the demo checkout",
-            message: "This is a simulated payment only. No money was collected or verified.",
-            targetPath: `/seller/orders/${updated._id}`
-        }], "Demo purchase payment");
+        const notificationDelivered = outcome === "success"
+            ? await publishNotifications([{
+                user: updated.seller,
+                eventKey: `purchase-request:${updated._id}:demo-payment:${completedAt.getTime()}`,
+                type: "enquiry.updated",
+                title: "Buyer completed the demo checkout",
+                message: "This is a simulated payment only. No money was collected or verified.",
+                targetPath: `/seller/orders/${updated._id}`
+            }], "Demo purchase payment")
+            : true;
 
         return res.status(200).json({
             success: true,
-            message: notificationDelivered
-                ? "Demo payment simulated successfully. No real money was charged."
-                : `Demo payment was simulated. No real money was charged. ${NOTIFICATION_FAILURE_MESSAGE}`,
+            message: outcome === "success"
+                ? notificationDelivered
+                    ? "Demo payment simulated successfully. No real money was charged."
+                    : `Demo payment was simulated. No real money was charged. ${NOTIFICATION_FAILURE_MESSAGE}`
+                : "Demo payment failed as simulated. No real money was charged.",
             ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
             data: serializeEnquiry(updated)
         });

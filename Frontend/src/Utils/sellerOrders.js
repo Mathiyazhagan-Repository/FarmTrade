@@ -1,16 +1,17 @@
 export const sellerOrderStatusLabels = {
-  new: 'New',
-  processing: 'Processing',
+  new: 'Confirmed',
+  processing: 'Preparing',
   ready_for_pickup: 'Ready for pickup',
-  in_transit: 'In transit',
+  in_transit: 'Out for delivery',
+  delivered: 'Delivered',
   completed: 'Completed',
   cancelled: 'Cancelled',
 }
 
 export const sellerOrderMethodLabels = {
-  pickup: 'Buyer pickup',
+  pickup: 'Self pickup',
   local_transport: 'Local transport',
   delivery: 'Seller-arranged delivery',
 }
 
-export const sellerOrderStages = ['new', 'processing', 'ready_for_pickup', 'in_transit', 'completed']
+export const sellerOrderStages = ['new', 'processing', 'ready_for_pickup', 'in_transit', 'delivered', 'completed']

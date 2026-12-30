@@ -2,6 +2,7 @@ import express from "express";
 import {
     cancelEnquiry,
     confirmPurchaseRequestCompletion,
+    confirmPurchaseRequestReceipt,
     createEnquiry,
     getEnquiry,
     getMyEnquiries,
@@ -20,6 +21,7 @@ router.use(protect, authorize("user", "seller"));
 router.post("/", createEnquiry);
 router.get("/my", getMyEnquiries);
 router.put("/:id/confirm-completion", confirmPurchaseRequestCompletion);
+router.put("/:id/confirm-receipt", confirmPurchaseRequestReceipt);
 router.put("/:id/demo-payment", simulatePurchaseRequestPayment);
 router.get("/:id/review", getPurchaseRequestReview);
 router.post("/:id/review", createPurchaseRequestReview);

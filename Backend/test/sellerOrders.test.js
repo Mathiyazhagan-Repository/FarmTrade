@@ -5,6 +5,7 @@ import Notification from "../Models/Notification.js";
 import PurchaseRequest from "../Models/PurchaseRequest.js";
 import User from "../Models/User.js";
 import {
+    confirmSellerCashReceived,
     getSellerOrder,
     getSellerOrders,
     updateSellerOrder
@@ -92,10 +93,10 @@ test("seller order listing is ownership-scoped and reports workflow counts", asy
     assert.equal(res.statusCode, 200);
     assert.equal(queryFilter.$and[0].seller, sellerId);
     assert.deepEqual(queryFilter.$and[0].$or[0].fulfillmentStatus.$in, [
-        "new", "processing", "ready_for_pickup", "in_transit", "completed", "cancelled"
+        "new", "processing", "ready_for_pickup", "in_transit", "delivered", "completed", "cancelled"
     ]);
     assert.equal(res.body.data.length, 1);
-    assert.equal(res.body.data[0].paymentStatus, "off_platform_unverified");
+    assert.equal(res.body.data[0].paymentStatus, null);
     assert.equal(res.body.data[0].reference, `FT-${orderId.slice(-8).toUpperCase()}`);
     assert.equal(res.body.data[0].buyer.email, "asha@example.com");
     assert.equal(res.body.summary.new, 1);
@@ -119,6 +120,41 @@ test("seller order details cannot be read by a different seller", async () => {
 
     assert.equal(res.statusCode, 404);
     assert.equal(accessFilter.$and[1].seller, otherSellerId);
+});
+
+test("seller cash confirmation completes only after buyer receipt is recorded", async () => {
+    let order = requestRecord({
+        fulfillmentStatus: "delivered",
+        orderStatus: "delivered",
+        paymentMethod: "cash",
+        paymentStatus: "cash_awaiting_payment",
+        buyerReceiptConfirmation: new Date("2026-12-30T06:00:00.000Z"),
+        sellerPaymentConfirmation: null
+    });
+    let writes = 0;
+    replaceMethod(PurchaseRequest, "findOne", async () => order);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (_filter, update) => {
+        writes += 1;
+        order = {
+            ...order,
+            ...update.$set,
+            ...(update.$set?.status === "completed" ? { status: "completed" } : {})
+        };
+        return order;
+    });
+
+    const res = response();
+    await confirmSellerCashReceived({
+        params: { id: orderId },
+        user: { id: sellerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(writes, 2);
+    assert.equal(res.body.data.status, "completed");
+    assert.equal(res.body.data.paymentStatus, "cash_received");
+    assert.ok(res.body.data.sellerPaymentConfirmation);
+    assert.ok(res.body.data.buyerReceiptConfirmation);
 });
 
 test("seller fulfillment changes validate handover method and record updates atomically", async () => {
@@ -173,7 +209,7 @@ test("seller fulfillment changes validate handover method and record updates ato
     assert.equal(writeUpdate.$set.fulfillmentMethod, "pickup");
     assert.equal(writeUpdate.$push.fulfillmentHistory.actorRole, "seller");
     assert.equal(res.body.data.fulfillmentStatus, "processing");
-    assert.equal(res.body.data.paymentStatus, "off_platform_unverified");
+    assert.equal(res.body.data.paymentStatus, null);
 });
 
 test("sellers cannot set payment results or skip fulfillment transitions", async () => {
@@ -334,7 +370,7 @@ test("accepting a request starts seller fulfillment tracking", async () => {
 
 test("order schema declares fulfillment fields and seller queue index", () => {
     assert.deepEqual(PurchaseRequest.schema.path("fulfillmentStatus").enumValues, [
-        "new", "processing", "ready_for_pickup", "in_transit", "completed", "cancelled"
+        "new", "processing", "ready_for_pickup", "in_transit", "delivered", "completed", "cancelled"
     ]);
     assert.ok(PurchaseRequest.schema.indexes().some(([fields]) => (
         fields.seller === 1 && fields.fulfillmentStatus === 1 && fields.createdAt === -1

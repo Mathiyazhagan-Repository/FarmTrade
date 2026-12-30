@@ -1414,16 +1414,33 @@ export const reviewSellerAnimal = async (req, res) => {
     }
 
     try {
-        const animal = await Animal.findOneAndUpdate({
-            _id: req.params.id,
-            seller: { $ne: null },
-            reviewStatus: "pending"
-        }, {
-            $set: { reviewStatus: status }
-        }, {
-            new: true,
-            runValidators: true
-        }).populate("seller", sellerFields);
+        const animal = await Animal.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                seller: { $ne: null },
+                reviewStatus: "pending"
+            },
+            [{
+                $set: {
+                    reviewStatus: status,
+                    ...(status === "approved" ? {
+                        availability: {
+                            $cond: [
+                                {
+                                    $and: [
+                                        { $eq: ["$availability", "reserved"] },
+                                        { $gt: [{ $ifNull: ["$quantity", 0] }, 0] }
+                                    ]
+                                },
+                                "available",
+                                "$availability"
+                            ]
+                        }
+                    } : {})
+                }
+            }],
+            { returnDocument: "after", updatePipeline: true }
+        ).populate("seller", sellerFields);
         if (!animal) {
             return res.status(409).json({
                 success: false,

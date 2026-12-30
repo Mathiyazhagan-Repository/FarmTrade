@@ -15,6 +15,21 @@ const deliveryAddressSchema = new mongoose.Schema({
     }
 }, { _id: false });
 
+const animalDetailsSnapshotSchema = new mongoose.Schema({
+    title: String,
+    category: String,
+    breed: String,
+    price: Number,
+    priceUnit: String,
+    quantity: Number,
+    weightKg: Number,
+    image: String,
+    images: {
+        type: [String],
+        default: []
+    }
+}, { _id: false });
+
 const purchaseRequestSchema = new mongoose.Schema(
     {
         animal: {
@@ -76,14 +91,80 @@ const purchaseRequestSchema = new mongoose.Schema(
         },
         paymentMethod: {
             type: String,
-            enum: ["demo_online", "cash_on_delivery"]
+            enum: ["demo_online", "cash", "cash_on_delivery"]
+        },
+        paymentType: {
+            type: String,
+            enum: ["demo", "cash"],
+            default: null
+        },
+        paymentStatus: {
+            type: String,
+            enum: [
+                "pending",
+                "paid_demo",
+                "failed_demo",
+                "cancelled",
+                "cash_awaiting_payment",
+                "cash_received"
+            ],
+            default: null
+        },
+        demoPaymentOption: {
+            type: String,
+            enum: ["upi", "debit_card", "credit_card", "net_banking", "wallet"],
+            default: null
         },
         demoPaymentStatus: {
             type: String,
-            enum: ["not_started", "simulated_success", "cash_due_at_handover"],
+            enum: ["not_started", "simulated_success", "simulated_failure", "cash_due_at_handover"],
             default: "not_started"
         },
         demoPaymentCompletedAt: {
+            type: Date,
+            default: null
+        },
+        demoTransactionReference: {
+            type: String,
+            trim: true,
+            maxlength: 80,
+            default: ""
+        },
+        animalDetailsSnapshot: {
+            type: animalDetailsSnapshotSchema,
+            default: null
+        },
+        pickupAddress: {
+            type: String,
+            trim: true,
+            maxlength: 300,
+            default: ""
+        },
+        totalAmount: {
+            type: Number,
+            min: 0,
+            default: null
+        },
+        orderStatus: {
+            type: String,
+            enum: [
+                "pending",
+                "confirmed",
+                "rejected",
+                "preparing",
+                "ready_for_pickup",
+                "out_for_delivery",
+                "delivered",
+                "completed",
+                "cancelled"
+            ],
+            default: null
+        },
+        buyerReceiptConfirmation: {
+            type: Date,
+            default: null
+        },
+        sellerPaymentConfirmation: {
             type: Date,
             default: null
         },
@@ -122,7 +203,7 @@ const purchaseRequestSchema = new mongoose.Schema(
         },
         fulfillmentStatus: {
             type: String,
-            enum: ["new", "processing", "ready_for_pickup", "in_transit", "completed", "cancelled"]
+            enum: ["new", "processing", "ready_for_pickup", "in_transit", "delivered", "completed", "cancelled"]
         },
         fulfillmentMethod: {
             type: String,
@@ -147,7 +228,7 @@ const purchaseRequestSchema = new mongoose.Schema(
         fulfillmentHistory: [{
             status: {
                 type: String,
-                enum: ["new", "processing", "ready_for_pickup", "in_transit", "completed", "cancelled"],
+                enum: ["new", "processing", "ready_for_pickup", "in_transit", "delivered", "completed", "cancelled"],
                 required: true
             },
             actor: {

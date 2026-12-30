@@ -45,6 +45,7 @@ const AddressesPage = lazy(() => import('../Pages/Account/AddressesPage'))
 const SecuritySettings = lazy(() => import('../Pages/Account/SecuritySettings'))
 const Enquiries = lazy(() => import('../Pages/Enquiries/Enquiries'))
 const EnquiryDetails = lazy(() => import('../Pages/Enquiries/EnquiryDetails'))
+const DemoPaymentCheckout = lazy(() => import('../Pages/Checkout/DemoPaymentCheckout'))
 const Messages = lazy(() => import('../Pages/Messages/Messages'))
 const Notifications = lazy(() => import('../Pages/Notifications/Notifications'))
 const MyReviews = lazy(() => import('../Pages/MyReviews/MyReviews'))
@@ -141,6 +142,11 @@ const AppRoutes = ({
         <Route path="/purchase-requests/:id" element={
           <ProtectedRoute allowedRoles={['user', 'seller']}>
             <EnquiryDetails mode="buyer" purchaseRequests />
+          </ProtectedRoute>
+        } />
+        <Route path="/purchase-requests/:id/checkout" element={
+          <ProtectedRoute allowedRoles={['user', 'seller']}>
+            <DemoPaymentCheckout />
           </ProtectedRoute>
         } />
         <Route path="/seller/enquiries" element={

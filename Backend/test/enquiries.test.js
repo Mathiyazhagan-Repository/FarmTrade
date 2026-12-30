@@ -7,6 +7,7 @@ import User from "../Models/User.js";
 import {
     cancelEnquiry,
     confirmPurchaseRequestCompletion,
+    confirmPurchaseRequestReceipt,
     createEnquiry,
     getEnquiry,
     getMyEnquiries,
@@ -236,7 +237,10 @@ test("direct pickup orders reserve only requested stock and snapshot a listed-pr
     assert.equal(created.agreedAmount, 10000);
     assert.equal(created.inventoryReserved, true);
     assert.equal(created.demoPaymentStatus, "not_started");
-    assert.equal(created.paymentStatus, undefined);
+    assert.equal(created.paymentStatus, "pending");
+    assert.equal(created.paymentType, "demo");
+    assert.equal(created.orderStatus, "pending");
+    assert.equal(created.totalAmount, 10000);
     assert.deepEqual(inventoryFilter, {
         _id: animalId,
         availability: "available",
@@ -281,6 +285,11 @@ test("direct orders reject a stock race without creating an order", async () => 
 
 test("delivery orders snapshot the buyer address and do not invent a delivery fee", async () => {
     let created;
+    let notificationOperations;
+    replaceMethod(Notification, "bulkWrite", async (operations) => {
+        notificationOperations = operations;
+        return {};
+    });
     const savedAddress = {
         fullName: "Asha Buyer",
         phone: "+919876543210",
@@ -344,6 +353,19 @@ test("delivery orders snapshot the buyer address and do not invent a delivery fe
     });
     assert.equal(created.deliveryFee, undefined);
     assert.equal(created.demoPaymentStatus, "cash_due_at_handover");
+    assert.equal(created.paymentStatus, "cash_awaiting_payment");
+    assert.equal(created.paymentType, "cash");
+    assert.equal(created.orderStatus, "pending");
+    assert.match(created.message, /delivered to my saved address/);
+    const sellerNotification = notificationOperations.find(({ updateOne }) => (
+        updateOne.filter.user === sellerId
+    ));
+    assert.equal(sellerNotification.updateOne.update.$setOnInsert.title, "A buyer placed a delivery order");
+    assert.match(sellerNotification.updateOne.update.$setOnInsert.message, /with delivery/);
+    const buyerNotification = notificationOperations.find(({ updateOne }) => (
+        updateOne.filter.user === buyerId
+    ));
+    assert.equal(buyerNotification.updateOne.update.$setOnInsert.title, "Your delivery order was sent");
 });
 
 test("delivery orders with demo checkout reserve stock and keep payment explicitly unverified", async () => {
@@ -487,6 +509,7 @@ test("demo checkout is buyer-scoped and records no verified payment", async () =
         requestType: "direct_purchase",
         fulfillmentMethod: "pickup",
         paymentMethod: "demo_online",
+        paymentStatus: "pending",
         demoPaymentStatus: "not_started",
         agreedAmount: 10000,
         deliveryFee: 0,
@@ -499,11 +522,7 @@ test("demo checkout is buyer-scoped and records no verified payment", async () =
     replaceMethod(PurchaseRequest, "findOneAndUpdate", async (filter, update) => {
         writeFilter = filter;
         writeUpdate = update;
-        return {
-            ...request,
-            demoPaymentStatus: update.$set.demoPaymentStatus,
-            demoPaymentCompletedAt: update.$set.demoPaymentCompletedAt
-        };
+        return { ...request, ...update.$set };
     });
 
     const res = response();
@@ -517,8 +536,90 @@ test("demo checkout is buyer-scoped and records no verified payment", async () =
     assert.equal(writeFilter.buyer, buyerId);
     assert.equal(writeFilter.paymentMethod, "demo_online");
     assert.equal(writeUpdate.$set.demoPaymentStatus, "simulated_success");
-    assert.equal(writeUpdate.$set.paymentStatus, undefined);
+    assert.equal(writeUpdate.$set.paymentStatus, "paid_demo");
+    assert.match(writeUpdate.$set.demoTransactionReference, /^FT-DEMO-[A-F0-9]{16}$/);
     assert.equal(res.body.data.demoPaymentStatus, "simulated_success");
+});
+
+test("buyer receipt confirmation is ownership-scoped and does not complete unpaid cash orders", async () => {
+    let order = {
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "accepted",
+        requestType: "direct_purchase",
+        fulfillmentMethod: "delivery",
+        fulfillmentStatus: "delivered",
+        orderStatus: "delivered",
+        paymentMethod: "cash",
+        paymentStatus: "cash_awaiting_payment",
+        deliveryAddress: { city: "Madurai" },
+        buyerReceiptConfirmation: null,
+        sellerPaymentConfirmation: null,
+        completionConfirmations: {},
+        statusHistory: [],
+        fulfillmentHistory: []
+    };
+    let update;
+    replaceMethod(PurchaseRequest, "findOne", async () => order);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (_filter, changes) => {
+        update = changes;
+        order = { ...order, ...changes.$set };
+        return order;
+    });
+
+    const res = response();
+    await confirmPurchaseRequestReceipt({
+        params: { id: enquiryId },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.ok(update.$set.buyerReceiptConfirmation);
+    assert.ok(res.body.data.buyerReceiptConfirmation);
+    assert.equal(res.body.data.status, "accepted");
+    assert.equal(res.body.data.orderStatus, "delivered");
+    assert.match(res.body.message, /after payment is confirmed/i);
+});
+
+test("failed demo payments are recorded as retryable simulated failures", async () => {
+    const request = {
+        _id: enquiryId,
+        buyer: buyerId,
+        seller: sellerId,
+        status: "accepted",
+        requestType: "direct_purchase",
+        fulfillmentMethod: "pickup",
+        paymentMethod: "demo_online",
+        paymentStatus: "pending",
+        demoPaymentStatus: "not_started",
+        agreedAmount: 10000,
+        deliveryFee: 0,
+        completionConfirmations: {},
+        statusHistory: [],
+        createdAt: new Date(),
+        updatedAt: new Date()
+    };
+    let update;
+    replaceMethod(PurchaseRequest, "findOne", async () => request);
+    replaceMethod(PurchaseRequest, "findOneAndUpdate", async (_filter, changes) => {
+        update = changes;
+        return { ...request, ...changes.$set };
+    });
+
+    const res = response();
+    await simulatePurchaseRequestPayment({
+        params: { id: enquiryId },
+        body: { outcome: "failure", paymentOption: "wallet" },
+        user: { id: buyerId }
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(update.$set.paymentStatus, "failed_demo");
+    assert.equal(update.$set.demoPaymentStatus, "simulated_failure");
+    assert.equal(update.$set.demoPaymentOption, "wallet");
+    assert.match(update.$set.demoTransactionReference, /^FT-DEMO-[A-F0-9]{16}$/);
+    assert.match(res.body.message, /failed as simulated/i);
 });
 
 test("duplicate submissions return the existing open request", async () => {

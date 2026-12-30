@@ -85,7 +85,9 @@ export const followUpPurchaseRequest = (id, data) => withLegacyFallback(
   () => api.put(`/api/enquiries/${id}/follow-up`, data)
 )
 
-export const simulatePurchaseRequestPayment = (id) => api.put(`/api/purchase-requests/${id}/demo-payment`)
+export const simulatePurchaseRequestPayment = (id, data = {}) => api.put(`/api/purchase-requests/${id}/demo-payment`, data)
+
+export const confirmPurchaseRequestReceipt = (id) => api.put(`/api/purchase-requests/${id}/confirm-receipt`)
 
 export const getSellerPurchaseRequests = (config) => withLegacySellerFallback(
   () => api.get('/api/seller/purchase-requests', config),

@@ -130,10 +130,11 @@ test("returns dashboard counts and recent activity only for the authenticated bu
     });
     assert.equal(pipeline[0].$match.buyer.toString(), userId);
     assert.equal(orderFilter.buyer.toString(), userId);
-    assert.deepEqual(orderFilter.$or[0].fulfillmentStatus.$in, [
-        "new", "processing", "ready_for_pickup", "in_transit", "completed", "cancelled"
+    assert.deepEqual(orderFilter.$or[0], { requestType: "direct_purchase" });
+    assert.deepEqual(orderFilter.$or[1].fulfillmentStatus.$in, [
+        "new", "processing", "ready_for_pickup", "in_transit", "delivered", "completed", "cancelled"
     ]);
-    assert.deepEqual(orderFilter.$or[1].status.$in, [
+    assert.deepEqual(orderFilter.$or[2].status.$in, [
         "accepted", "awaiting_payment", "confirmed", "completed"
     ]);
     assert.deepEqual(res.body.data.metrics, {

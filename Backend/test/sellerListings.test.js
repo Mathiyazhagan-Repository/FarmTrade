@@ -647,14 +647,16 @@ test("similar listings exclude the current listing and match its category, breed
 test("admin review atomically changes only listings awaiting review", async () => {
     let query;
     let update;
+    let updateOptions;
     let notificationOperations;
     replaceMethod(Notification, "bulkWrite", async (operations) => {
         notificationOperations = operations;
         return {};
     });
-    replaceMethod(Animal, "findOneAndUpdate", (filter, changes) => {
+    replaceMethod(Animal, "findOneAndUpdate", (filter, changes, options) => {
         query = filter;
         update = changes;
+        updateOptions = options;
         return {
             async populate() {
                 return {
@@ -675,7 +677,18 @@ test("admin review atomically changes only listings awaiting review", async () =
 
     assert.equal(res.statusCode, 200);
     assert.equal(query.reviewStatus, "pending");
-    assert.deepEqual(update, { $set: { reviewStatus: "approved" } });
+    assert.deepEqual(update[0].$set.reviewStatus, "approved");
+    assert.deepEqual(update[0].$set.availability.$cond, [
+        {
+            $and: [
+                { $eq: ["$availability", "reserved"] },
+                { $gt: [{ $ifNull: ["$quantity", 0] }, 0] }
+            ]
+        },
+        "available",
+        "$availability"
+    ]);
+    assert.deepEqual(updateOptions, { returnDocument: "after", updatePipeline: true });
     assert.equal(notificationOperations[0].updateOne.filter.user, sellerId);
     assert.equal(notificationOperations[0].updateOne.update.$setOnInsert.type, "listing.review");
 });

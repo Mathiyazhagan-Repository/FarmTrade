@@ -36,6 +36,7 @@ import {
     updateSellerPurchaseRequest
 } from "../Controllers/enquiryController.js";
 import {
+    confirmSellerCashReceived,
     getSellerOrder,
     getSellerOrders,
     updateSellerOrder
@@ -74,5 +75,6 @@ router.patch("/purchase-requests/:id/status", protect, authorize("seller"), upda
 router.get("/orders", protect, authorize("seller"), getSellerOrders);
 router.get("/orders/:id", protect, authorize("seller"), getSellerOrder);
 router.patch("/orders/:id", protect, authorize("seller"), updateSellerOrder);
+router.put("/orders/:id/confirm-cash", protect, authorize("seller"), confirmSellerCashReceived);
 
 export default router;

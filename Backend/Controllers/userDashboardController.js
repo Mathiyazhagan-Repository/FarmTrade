@@ -12,16 +12,18 @@ const fulfillmentStatuses = [
     "processing",
     "ready_for_pickup",
     "in_transit",
+    "delivered",
     "completed",
     "cancelled"
 ];
 
-const isOrder = (request) => fulfillmentStatuses.includes(request.fulfillmentStatus) ||
+const isOrder = (request) => request.requestType === "direct_purchase" ||
+    fulfillmentStatuses.includes(request.fulfillmentStatus) ||
     orderableRequestStatuses.includes(request.status) ||
     (request.status === "cancelled" &&
         (request.statusHistory || []).some((entry) => entry.status === "accepted"));
 
-const orderStatusFrom = (request) => request.fulfillmentStatus ||
+const orderStatusFrom = (request) => request.orderStatus || request.fulfillmentStatus ||
     (request.status === "completed"
         ? "completed"
         : request.status === "cancelled" &&
@@ -88,6 +90,9 @@ export const getUserDashboard = async (req, res) => {
                 buyer: userId,
                 $or: [
                     {
+                        requestType: "direct_purchase"
+                    },
+                    {
                         fulfillmentStatus: { $in: fulfillmentStatuses },
                         status: { $in: orderableSellerStatuses }
                     },
@@ -96,7 +101,7 @@ export const getUserDashboard = async (req, res) => {
                 ]
             }),
             PurchaseRequest.find({ buyer: userId })
-                .select("status fulfillmentStatus updatedAt statusHistory animal")
+                .select("status orderStatus requestType fulfillmentStatus updatedAt statusHistory animal")
                 .populate("animal", "title image")
                 .sort({ updatedAt: -1, _id: -1 })
                 .limit(5)

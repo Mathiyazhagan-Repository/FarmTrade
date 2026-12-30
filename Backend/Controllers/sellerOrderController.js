@@ -8,6 +8,7 @@ import {
     publishNotifications
 } from "../Utils/notifications.js";
 import { releaseListingQuantity } from "../Utils/listingInventory.js";
+import { completeOrderIfReady } from "../Utils/orderCompletion.js";
 import {
     populatePurchaseRequest,
     serializePurchaseRequest
@@ -18,6 +19,7 @@ const fulfillmentStatuses = [
     "processing",
     "ready_for_pickup",
     "in_transit",
+    "delivered",
     "completed",
     "cancelled"
 ];
@@ -27,8 +29,9 @@ const orderableSellerStatuses = [...orderableRequestStatuses, "cancelled"];
 const transitions = {
     new: ["processing", "cancelled"],
     processing: ["ready_for_pickup", "in_transit", "cancelled"],
-    ready_for_pickup: ["in_transit", "cancelled"],
-    in_transit: []
+    ready_for_pickup: ["in_transit", "delivered", "cancelled"],
+    in_transit: ["delivered"],
+    delivered: []
 };
 const validMethods = ["pickup", "local_transport", "delivery"];
 const validOrderFilters = ["all", ...fulfillmentStatuses];
@@ -112,7 +115,7 @@ const serializeSellerOrder = (purchaseRequest) => {
         fulfillmentMethod: data.fulfillmentMethod || null,
         agreedAmount: data.agreedAmount ?? null,
         amountSource: data.agreedAmount == null ? null : "seller_reported",
-        paymentStatus: "off_platform_unverified",
+        paymentStatus: request.paymentStatus,
         paymentMethod: data.paymentMethod || null,
         demoPaymentStatus: data.demoPaymentStatus || "not_started",
         demoPaymentCompletedAt: data.demoPaymentCompletedAt || null,
@@ -120,6 +123,14 @@ const serializeSellerOrder = (purchaseRequest) => {
         deliveryAddress: data.deliveryAddress || null,
         pickupInstructions: data.pickupInstructions || "",
         deliveryInfo: data.deliveryInfo || "",
+        totalAmount: data.totalAmount ?? (
+            data.agreedAmount != null && data.deliveryFee != null
+                ? data.agreedAmount + data.deliveryFee
+                : data.agreedAmount ?? null
+        ),
+        orderStatus: request.orderStatus,
+        buyerReceiptConfirmation: data.buyerReceiptConfirmation || null,
+        sellerPaymentConfirmation: data.sellerPaymentConfirmation || null,
         fulfillmentHistory: (data.fulfillmentHistory || []).map((entry) => ({
             status: entry.status,
             actorRole: entry.actorRole,
@@ -255,7 +266,7 @@ export const updateSellerOrder = async (req, res) => {
         ? undefined
         : typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
     if (nextStatus !== undefined &&
-        !["processing", "ready_for_pickup", "in_transit", "cancelled"].includes(nextStatus)) {
+        !["processing", "ready_for_pickup", "in_transit", "delivered", "cancelled"].includes(nextStatus)) {
         return sendError(res, 400, "Only permitted fulfillment updates can be selected.");
     }
     const method = body.fulfillmentMethod === undefined
@@ -380,6 +391,12 @@ export const updateSellerOrder = async (req, res) => {
             !["local_transport", "delivery"].includes(nextMethod)) {
             return sendError(res, 409, "In-transit updates are only available for seller-arranged transport.");
         }
+        if (nextStatus === "delivered" && (
+            (nextMethod === "pickup" && currentStatus !== "ready_for_pickup") ||
+            (["local_transport", "delivery"].includes(nextMethod) && currentStatus !== "in_transit")
+        )) {
+            return sendError(res, 409, "Mark an order delivered only after it is ready for pickup or in transit.");
+        }
         if (deliveryInfo?.length && !["local_transport", "delivery"].includes(nextMethod)) {
             return sendError(res, 409, "Delivery information is only available for seller-arranged transport.");
         }
@@ -396,11 +413,29 @@ export const updateSellerOrder = async (req, res) => {
         if (amount !== undefined) set.agreedAmount = amount;
         if (nextMethod === "pickup") set.deliveryFee = 0;
         else if (deliveryFee !== undefined) set.deliveryFee = deliveryFee;
+        const nextAmount = amount === undefined ? request.agreedAmount : amount;
+        const nextFee = nextMethod === "pickup"
+            ? 0
+            : deliveryFee === undefined ? request.deliveryFee : deliveryFee;
+        if (nextAmount != null && nextFee != null) {
+            set.totalAmount = nextAmount + nextFee;
+        }
         if (pickupInstructions !== undefined) set.pickupInstructions = pickupInstructions;
         if (deliveryInfo !== undefined) set.deliveryInfo = deliveryInfo;
         if (nextStatus) {
             set.fulfillmentStatus = nextStatus;
-            if (nextStatus === "cancelled") set.status = "cancelled";
+            set.orderStatus = ({
+                new: "confirmed",
+                processing: "preparing",
+                ready_for_pickup: "ready_for_pickup",
+                in_transit: "out_for_delivery",
+                delivered: "delivered",
+                cancelled: "cancelled"
+            })[nextStatus];
+            if (nextStatus === "cancelled") {
+                set.status = "cancelled";
+                set.paymentStatus = "cancelled";
+            }
         }
         const update = { $set: set };
         if (nextStatus) {
@@ -412,6 +447,7 @@ export const updateSellerOrder = async (req, res) => {
                     message: note || (nextStatus === "cancelled" ? "Seller cancelled the order." : "")
                 }
             };
+
             if (nextStatus === "cancelled") {
                 update.$push.statusHistory = {
                     status: "cancelled",
@@ -470,5 +506,76 @@ export const updateSellerOrder = async (req, res) => {
         }
         console.error("Seller order update failed:", error);
         return sendError(res, 500, "This order could not be updated right now.");
+    }
+};
+
+export const confirmSellerCashReceived = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        return sendError(res, 400, "Order reference is invalid.");
+    }
+
+    try {
+        let order = await PurchaseRequest.findOne({
+            _id: req.params.id,
+            seller: req.user.id
+        });
+        if (!order) return sendError(res, 404, "Order not found.");
+        if (!["cash", "cash_on_delivery"].includes(order.paymentMethod)) {
+            return sendError(res, 409, "Cash received can only be confirmed for a cash order.");
+        }
+        if (order.fulfillmentStatus !== "delivered") {
+            return sendError(res, 409, "Confirm cash after the livestock has been handed over.");
+        }
+        if (order.sellerPaymentConfirmation) {
+            return res.status(200).json({
+                success: true,
+                message: "Cash receipt was already confirmed.",
+                data: serializeSellerOrder(order)
+            });
+        }
+
+        const confirmedAt = new Date();
+        const updated = await PurchaseRequest.findOneAndUpdate(
+            {
+                _id: order._id,
+                seller: req.user.id,
+                fulfillmentStatus: "delivered",
+                sellerPaymentConfirmation: null,
+                status: { $in: activeRequestStatuses }
+            },
+            {
+                $set: {
+                    sellerPaymentConfirmation: confirmedAt,
+                    paymentStatus: "cash_received"
+                }
+            },
+            { new: true, runValidators: true }
+        );
+        if (!updated) {
+            return sendError(res, 409, "This order changed before cash receipt could be recorded. Refresh and try again.");
+        }
+        order = await completeOrderIfReady(updated, req.user.id, "seller");
+        const notificationDelivered = await publishNotifications([{
+            user: order.buyer,
+            eventKey: `purchase-request:${order._id}:cash-received:${confirmedAt.getTime()}`,
+            type: "enquiry.updated",
+            title: order.status === "completed" ? "Order completed" : "Seller confirmed cash received",
+            message: order.status === "completed"
+                ? "The livestock receipt and cash payment are both confirmed."
+                : "The seller confirmed cash receipt. Confirm livestock receipt to complete the order.",
+            targetPath: `/purchase-requests/${order._id}`
+        }], "Seller cash receipt confirmation");
+
+        return res.status(200).json({
+            success: true,
+            message: order.status === "completed"
+                ? "Cash received and the order is complete."
+                : "Cash receipt confirmed. The order will complete after the buyer confirms receipt.",
+            ...(!notificationDelivered ? { notificationWarning: NOTIFICATION_FAILURE_MESSAGE } : {}),
+            data: serializeSellerOrder(order)
+        });
+    } catch (error) {
+        console.error("Seller cash receipt confirmation failed:", error);
+        return sendError(res, 500, "Cash receipt could not be confirmed right now.");
     }
 };

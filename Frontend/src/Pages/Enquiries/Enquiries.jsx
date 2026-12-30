@@ -8,6 +8,18 @@ import { enquiryStatusLabels, formatEnquiryDate } from '../../Utils/enquiries'
 import formatCurrency from '../../Utils/formatCurrency'
 import getAnimalPriceUnitLabel from '../../Utils/getAnimalPriceUnitLabel'
 
+const orderDisplayStatusLabels = {
+  pending: 'Pending seller confirmation',
+  confirmed: 'Confirmed',
+  rejected: 'Rejected',
+  preparing: 'Preparing',
+  ready_for_pickup: 'Ready for pickup',
+  out_for_delivery: 'Out for delivery',
+  delivered: 'Delivered',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+}
+
 const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
   const isSeller = mode === 'seller'
   const isSellerPurchaseRequests = isSeller && purchaseRequests
@@ -75,7 +87,12 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
     if (!isPurchaseRequestList) return enquiries
     const query = search.trim().toLocaleLowerCase()
     return enquiries
-      .filter((enquiry) => status === 'all' || enquiry.status === status)
+      .filter((enquiry) => {
+        const displayStatus = enquiry.requestType === 'direct_purchase'
+          ? enquiry.orderStatus || enquiry.status
+          : enquiry.status
+        return status === 'all' || displayStatus === status
+      })
       .filter((enquiry) => {
         if (!query) return true
         const searchableText = [
@@ -100,14 +117,14 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
       <header className="enquiry-page-header">
         <div>
           <p className="section-kicker">{isSeller ? 'Seller workspace' : 'Your marketplace activity'}</p>
-          <h1>{isSellerPurchaseRequests ? 'Purchase requests' : isSeller ? 'Buyer enquiries' : isPurchaseRequestList ? 'My purchase requests' : 'My enquiries'}</h1>
+          <h1>{isSellerPurchaseRequests ? 'Purchase requests' : isSeller ? 'Buyer enquiries' : isPurchaseRequestList ? 'Orders and requests' : 'My enquiries'}</h1>
           <p>
             {isSellerPurchaseRequests
               ? 'Review buyer quantities and offers, then set clear terms for the next step.'
               : isSeller
               ? 'Keep buyer questions and decisions together, listing by listing.'
               : isPurchaseRequestList
-                ? 'Track seller replies and request decisions. A request is not a confirmed sale or payment.'
+                ? 'Follow each order from seller confirmation through pickup or delivery, and keep negotiation requests in one place.'
                 : 'Follow each conversation from your first message to the seller’s decision.'}
           </p>
         </div>
@@ -143,7 +160,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
             <span>Status</span>
             <select value={status} onChange={(event) => setStatus(event.target.value)}>
               <option value="all">All requests</option>
-              {Object.entries(enquiryStatusLabels).map(([value, label]) => (
+              {Object.entries({ ...enquiryStatusLabels, ...orderDisplayStatusLabels }).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
             </select>
@@ -216,7 +233,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
 
       <div className="enquiry-section-heading">
         <div>
-          <h2>{isSellerPurchaseRequests ? 'Buyer requests' : isSeller ? 'Recent buyer activity' : isPurchaseRequestList ? 'Request activity' : 'Your messages'}</h2>
+          <h2>{isSellerPurchaseRequests ? 'Buyer requests' : isSeller ? 'Recent buyer activity' : isPurchaseRequestList ? 'Order and request history' : 'Your messages'}</h2>
           <p>{isSeller ? 'Review each request and choose the next permitted step.' : 'Your latest update appears first.'}</p>
         </div>
         {!isSeller && (
@@ -289,8 +306,10 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                     <h3>{enquiry.animal?.title || 'Listing unavailable'}</h3>
                   </div>
                 </div>
-                <span className={`enquiry-status enquiry-status-${enquiry.status}`}>
-                  {enquiryStatusLabels[enquiry.status] || 'Updated'}
+                <span className={`enquiry-status enquiry-status-${enquiry.requestType === 'direct_purchase' ? enquiry.orderStatus || enquiry.status : enquiry.status}`}>
+                  {(enquiry.requestType === 'direct_purchase'
+                    ? orderDisplayStatusLabels[enquiry.orderStatus || enquiry.status]
+                    : enquiryStatusLabels[enquiry.status]) || 'Updated'}
                 </span>
               </div>
               <div className="enquiry-list-meta">
@@ -307,7 +326,20 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                   Request ref. <span>{(enquiry.id || '').slice(-8).toUpperCase()}</span>
                 </p>
               )}
-              {isPurchaseRequestList && ['awaiting_payment', 'confirmed', 'completed'].includes(enquiry.status) && (
+              {isPurchaseRequestList && enquiry.requestType === 'direct_purchase' && (
+                <p className="purchase-history-payment-note">
+                  {enquiry.paymentStatus === 'paid_demo'
+                    ? 'Payment successful (demo). No money was collected.'
+                    : enquiry.paymentStatus === 'failed_demo'
+                      ? 'Demo payment failed. Retry is available in order details.'
+                      : ['cash', 'cash_on_delivery'].includes(enquiry.paymentMethod)
+                        ? enquiry.paymentStatus === 'cash_received'
+                          ? 'Seller confirmed receiving cash at handover.'
+                          : 'Pay the seller directly at handover.'
+                        : 'Demo payment is available after the seller confirms the order total.'}
+                </p>
+              )}
+              {isPurchaseRequestList && enquiry.requestType !== 'direct_purchase' && ['awaiting_payment', 'confirmed', 'completed'].includes(enquiry.status) && (
                 <p className="purchase-history-payment-note">
                   {enquiry.status === 'awaiting_payment'
                     ? 'Payment is arranged directly with the seller. FarmTrade has not processed it.'
@@ -331,7 +363,9 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
               )}
               <div className="enquiry-list-footer">
                 <span>{isPurchaseRequestList
-                  ? ({
+                  ? enquiry.requestType === 'direct_purchase'
+                    ? orderDisplayStatusLabels[enquiry.orderStatus || enquiry.status] || 'Open order details'
+                    : ({
                     pending: 'Waiting for the seller',
                     responded: 'Seller replied',
                     accepted: 'Seller accepted this request',
@@ -346,7 +380,7 @@ const Enquiries = ({ mode = 'buyer', purchaseRequests = false }) => {
                 <Link to={`${detailBase}/${enquiry.id}`} aria-label={`View ${isPurchaseRequestList ? 'purchase request' : 'enquiry'} for ${enquiry.animal?.title || 'unavailable listing'}`}>
                   {isSeller && ['pending', 'responded', 'accepted', 'awaiting_payment'].includes(enquiry.status)
                     ? isSellerPurchaseRequests ? 'Review request' : 'Review enquiry'
-                    : isPurchaseRequestList && enquiry.status === 'completed'
+                    : isPurchaseRequestList && (enquiry.orderStatus || enquiry.status) === 'completed'
                       ? 'Review your experience'
                       : isPurchaseRequestList ? 'View request' : 'View details'}
                   <ArrowRight size={16} aria-hidden="true" />

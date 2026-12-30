@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
+  Banknote,
   BadgeCheck,
   Check,
   Clock3,
@@ -19,7 +20,11 @@ import { ErrorState } from '../../Components/UI/Feedback'
 import FormField from '../../Components/UI/FormField'
 import Toast from '../../Components/UI/Toast'
 import DashboardSidebar from '../../Components/UI/DashboardSidebar'
-import { getSellerOrder, updateSellerOrder } from '../../Services/sellerOrders'
+import {
+  confirmSellerCashReceived,
+  getSellerOrder,
+  updateSellerOrder,
+} from '../../Services/sellerOrders'
 import { formatEnquiryDate } from '../../Utils/enquiries'
 import formatCurrency from '../../Utils/formatCurrency'
 import { sellerOrderMethodLabels, sellerOrderStatusLabels } from '../../Utils/sellerOrders'
@@ -29,9 +34,9 @@ const imageSource = (image) => (
 )
 
 const orderSteps = (method, status) => {
-  if (method === 'pickup') return ['new', 'processing', 'ready_for_pickup', 'completed']
-  if (method === 'local_transport') return ['new', 'processing', 'ready_for_pickup', 'in_transit', 'completed']
-  if (method === 'delivery') return ['new', 'processing', 'in_transit', 'completed']
+  if (method === 'pickup') return ['new', 'processing', 'ready_for_pickup', 'delivered', 'completed']
+  if (method === 'local_transport') return ['new', 'processing', 'ready_for_pickup', 'in_transit', 'delivered', 'completed']
+  if (method === 'delivery') return ['new', 'processing', 'in_transit', 'delivered', 'completed']
   if (status === 'completed') return ['new', 'completed']
   return ['new', 'processing']
 }
@@ -41,6 +46,7 @@ const stepLabels = {
   processing: 'Preparing',
   ready_for_pickup: 'Ready for pickup',
   in_transit: 'In transit',
+  delivered: 'Delivered',
   completed: 'Both confirmed',
 }
 
@@ -91,7 +97,7 @@ const SellerOrderDetails = () => {
   }, [loadOrder])
 
   const dismissToast = useCallback(() => setToast(null), [])
-  const isActive = order && !['completed', 'cancelled'].includes(order.fulfillmentStatus)
+  const isActive = order && !['delivered', 'completed', 'cancelled'].includes(order.fulfillmentStatus)
   const isEditable = order?.fulfillmentStatus === 'new'
   const steps = useMemo(
     () => orderSteps(order?.fulfillmentMethod, order?.fulfillmentStatus),
@@ -107,6 +113,12 @@ const SellerOrderDetails = () => {
     ['pickup', 'local_transport'].includes(methodForActions)
   const canMarkInTransit = ['processing', 'ready_for_pickup'].includes(order?.fulfillmentStatus) &&
     ['local_transport', 'delivery'].includes(methodForActions)
+  const canMarkDelivered = (
+    order?.fulfillmentStatus === 'ready_for_pickup' && methodForActions === 'pickup'
+  ) || (
+    order?.fulfillmentStatus === 'in_transit' && ['local_transport', 'delivery'].includes(methodForActions)
+  )
+  const isCashPayment = ['cash', 'cash_on_delivery'].includes(order?.paymentMethod)
   const canCancel = ['new', 'processing', 'ready_for_pickup'].includes(order?.fulfillmentStatus) &&
     ['accepted', 'awaiting_payment'].includes(order?.status)
 
@@ -167,6 +179,22 @@ const SellerOrderDetails = () => {
     }
   }
 
+  const confirmCash = async () => {
+    try {
+      setSaving(true)
+      const response = await confirmSellerCashReceived(id)
+      setOrder(response.data.data)
+      setToast({ message: response.data.message || 'Cash receipt confirmed.', type: 'success' })
+    } catch (requestError) {
+      setToast({
+        message: requestError.response?.data?.message || 'Cash receipt could not be confirmed.',
+        type: 'error',
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   if (loading) {
     return (
       <div className="dashboard-shell seller-dashboard-shell seller-orders-shell">
@@ -201,7 +229,8 @@ const SellerOrderDetails = () => {
       Object.hasOwn(requestHistoryLabels, entry.status)
     ))
   const showingRequestHistory = fulfillmentHistory.length === 0 && historyEntries.length > 0
-  const image = imageSource(order.animal?.image || order.animal?.images?.[0])
+  const animal = order.animal || order.animalDetailsSnapshot
+  const image = imageSource(animal?.image || animal?.images?.[0])
   const status = order.fulfillmentStatus
   const progressWidth = status === 'cancelled' ? 0 : `${progress}%`
 
@@ -279,8 +308,8 @@ const SellerOrderDetails = () => {
                   ? <img src={image} alt="" width="120" height="96" />
                   : <span className="seller-order-image-placeholder"><PackageCheck size={22} aria-hidden="true" /></span>}
                 <div>
-                  <span>{order.animal?.category || 'Livestock'}</span>
-                  <h3>{order.animal?.title || 'Listing unavailable'}</h3>
+                  <span>{animal?.category || 'Livestock'}</span>
+                  <h3>{animal?.title || 'Listing unavailable'}</h3>
                   {order.requestedQuantity && <p>Requested quantity: {order.requestedQuantity}</p>}
                   {order.offeredAmount && <p>Buyer offer: {formatCurrency(order.offeredAmount)}</p>}
                   {order.paymentMethod && <p>Payment choice: {order.paymentMethod === 'demo_online' ? 'Online checkout demo' : 'Cash at handover'}</p>}
@@ -296,6 +325,17 @@ const SellerOrderDetails = () => {
                 <div className="seller-order-message is-seller-term">
                   <strong>Terms from you</strong>
                   <p>{order.sellerTerms}</p>
+                </div>
+              )}
+              {order.fulfillmentMethod === 'delivery' && order.deliveryAddress && (
+                <div className="seller-order-message">
+                  <strong><MapPin size={15} aria-hidden="true" /> Delivery address</strong>
+                  <p>
+                    {order.deliveryAddress.fullName}<br />
+                    {order.deliveryAddress.addressLine}, {order.deliveryAddress.locality}, {order.deliveryAddress.city}, {order.deliveryAddress.district}, {order.deliveryAddress.state} {order.deliveryAddress.pinCode}
+                    {order.deliveryAddress.landmark ? <><br />Landmark: {order.deliveryAddress.landmark}</> : null}
+                    {order.deliveryAddress.phone ? <><br />{order.deliveryAddress.phone}</> : null}
+                  </p>
                 </div>
               )}
             </section>
@@ -425,6 +465,17 @@ const SellerOrderDetails = () => {
                       Mark in transit <Truck size={16} aria-hidden="true" />
                     </Button>
                   )}
+                  {isActive && canMarkDelivered && (
+                    <Button type="button" onClick={() => updateStatus('delivered')} disabled={saving}>
+                      Confirm handover <PackageCheck size={16} aria-hidden="true" />
+                    </Button>
+                  )}
+                  {status === 'delivered' && isCashPayment && !order.sellerPaymentConfirmation && (
+                    <Button type="button" onClick={confirmCash} disabled={saving}>
+                      <Banknote size={16} aria-hidden="true" />
+                      {saving ? 'Saving…' : 'Confirm cash received'}
+                    </Button>
+                  )}
                   {canCancel && (
                     <Button type="button" variant="ghost" onClick={() => setCancelOpen(true)} disabled={saving}>
                       Cancel order
@@ -436,7 +487,16 @@ const SellerOrderDetails = () => {
                 )}
                 {status === 'in_transit' && (
                   <p className="seller-order-form-hint" role="status">
-                    Do not mark this order complete here. Both parties must confirm completion on the purchase request.
+                    Mark the order delivered after the animal reaches the buyer. The buyer then confirms receipt.
+                  </p>
+                )}
+                {status === 'delivered' && (
+                  <p className="seller-order-form-hint" role="status">
+                    {isCashPayment && !order.sellerPaymentConfirmation
+                      ? 'Confirm cash only after the buyer has paid you directly.'
+                      : order.buyerReceiptConfirmation
+                        ? 'Handover is recorded. FarmTrade completes the order once all required confirmations are saved.'
+                        : 'The buyer must confirm livestock receipt before this order can complete.'}
                   </p>
                 )}
                 {!isActive && !order.fulfillmentMethod && (
@@ -494,10 +554,20 @@ const SellerOrderDetails = () => {
                 <div><dt>Handover</dt><dd>{sellerOrderMethodLabels[order.fulfillmentMethod] || (isActive ? 'Not selected' : 'Not recorded')}</dd></div>
                 <div><dt>Agreed amount</dt><dd>{order.agreedAmount ? formatCurrency(order.agreedAmount) : 'Not recorded'}</dd></div>
                 <div><dt>Delivery fee</dt><dd>{order.fulfillmentMethod === 'pickup' ? '₹0 · free pickup' : order.deliveryFee == null ? 'Not quoted' : formatCurrency(order.deliveryFee)}</dd></div>
-                <div><dt>Payment choice</dt><dd>{order.paymentMethod === 'demo_online' ? 'Online checkout demo' : order.paymentMethod === 'cash_on_delivery' ? 'Cash at handover' : 'Not selected'}</dd></div>
-                <div><dt>Payment status</dt><dd><span className="seller-order-payment-status">{order.demoPaymentStatus === 'simulated_success' ? 'Demo only · not real payment' : order.paymentMethod === 'cash_on_delivery' ? 'Cash due at handover · unverified' : 'Not processed · unverified'}</span></dd></div>
+                <div><dt>Total</dt><dd>{order.totalAmount == null ? 'Not confirmed' : formatCurrency(order.totalAmount)}</dd></div>
+                <div><dt>Payment choice</dt><dd>{order.paymentMethod === 'demo_online' ? 'Online payment (demo)' : isCashPayment ? (order.fulfillmentMethod === 'pickup' ? 'Cash at pickup' : 'Cash on delivery') : 'Not selected'}</dd></div>
+                <div><dt>Payment status</dt><dd><span className="seller-order-payment-status">
+                  {order.paymentStatus === 'paid_demo'
+                    ? 'Paid (demo) · no money collected'
+                    : order.paymentStatus === 'failed_demo'
+                      ? 'Failed (demo) · buyer may retry'
+                      : order.paymentStatus === 'cash_received'
+                        ? 'Cash received · seller confirmed'
+                        : isCashPayment ? 'Cash due at handover' : 'Payment pending'}
+                </span></dd></div>
+                <div><dt>Buyer receipt</dt><dd>{order.buyerReceiptConfirmation ? 'Confirmed' : 'Waiting for buyer'}</dd></div>
               </dl>
-              <p>Only both parties’ completion confirmations mark the transaction complete. Demo checkout does not collect or verify money.</p>
+              <p>Demo checkout is simulated only. Cash is handled directly between buyer and seller.</p>
             </section>
 
             <section className="seller-order-panel seller-order-buyer-panel" aria-labelledby="seller-order-buyer-heading">
@@ -511,7 +581,7 @@ const SellerOrderDetails = () => {
                 <a href={`tel:${order.buyer.phone}`}><Phone size={14} aria-hidden="true" />{order.buyer.phone}</a>
               )}
               {!order.buyer?.email && !order.buyer?.phone && <p>Contact details were not provided.</p>}
-              {order.animal?.location && <p><MapPin size={14} aria-hidden="true" />{order.animal.location}</p>}
+              {animal?.location && <p><MapPin size={14} aria-hidden="true" />{animal.location}</p>}
             </section>
 
             <section className="seller-order-payment-notice">

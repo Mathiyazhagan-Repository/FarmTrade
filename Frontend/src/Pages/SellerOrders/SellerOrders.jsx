@@ -12,10 +12,11 @@ import { sellerOrderMethodLabels, sellerOrderStatusLabels } from '../../Utils/se
 const pageSize = 12
 const statusTabs = [
   { id: 'all', label: 'All orders' },
-  { id: 'new', label: 'New' },
-  { id: 'processing', label: 'Processing' },
+  { id: 'new', label: 'Confirmed' },
+  { id: 'processing', label: 'Preparing' },
   { id: 'ready_for_pickup', label: 'Ready for pickup' },
-  { id: 'in_transit', label: 'In transit' },
+  { id: 'in_transit', label: 'Out for delivery' },
+  { id: 'delivered', label: 'Delivered' },
   { id: 'completed', label: 'Completed' },
   { id: 'cancelled', label: 'Cancelled' },
 ]
@@ -146,7 +147,7 @@ const SellerOrders = () => {
           </article>
           <article>
             <span className="seller-orders-summary-icon is-wheat"><Clock3 size={18} aria-hidden="true" /></span>
-            <div><strong>{loading ? '—' : summary.new || 0}</strong><span>new to prepare</span></div>
+            <div><strong>{loading ? '—' : summary.new || 0}</strong><span>confirmed orders</span></div>
           </article>
           <article>
             <span className="seller-orders-summary-icon is-leaf"><PackageCheck size={18} aria-hidden="true" /></span>

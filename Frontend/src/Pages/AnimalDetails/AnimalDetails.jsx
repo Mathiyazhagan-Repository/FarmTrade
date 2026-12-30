@@ -243,27 +243,17 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
         ...(purchaseMode === 'negotiation' && offeredAmount ? { offeredAmount: Number(offeredAmount) } : {}),
       })
       const requestId = response.data.data.id || response.data.data._id
-      const notificationWarning = response.data.notificationWarning
       setNotice('')
-      setToast({
-        title: 'Purchase request sent',
-        message: notificationWarning
-          ? response.data.message
-          : 'The seller has been notified. Track the response in My purchase requests.',
-        action: requestId ? (
-          <Link className="toast-action" to={`/purchase-requests/${requestId}`}>
-            View request
-          </Link>
-        ) : undefined,
-        type: notificationWarning ? 'info' : 'success',
-        placement: 'center',
-      })
       setEnquiryMessage('')
       setPurchaseQuantity('')
       setOfferedAmount('')
       setEnquiryOpen(false)
-      await fetchAnimal()
       window.dispatchEvent(new Event('farmtrade:notifications-updated'))
+      if (requestId) {
+        navigate(`/purchase-requests/${requestId}`, {
+          state: { orderCreated: purchaseMode === 'direct_purchase' }
+        })
+      }
     } catch (requestError) {
       setActionError(requestError.response?.data?.message || 'Your purchase request could not be submitted.')
       const existingRequest = requestError.response?.data?.existingEnquiry || null
@@ -481,7 +471,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
         open={enquiryOpen}
         title={purchaseMode === 'direct_purchase' ? 'Place your order' : 'Negotiate with the seller'}
         description={purchaseMode === 'direct_purchase'
-          ? 'Choose your quantity, handover, and demo payment method. The seller confirms the order before fulfillment.'
+          ? 'Choose your handover and payment method. The seller confirms availability and the final total before fulfillment.'
           : 'Discuss the listed price with the seller. This request stays open for up to three days.'}
         onClose={() => setEnquiryOpen(false)}
       >
@@ -493,6 +483,9 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
               <span>{animal.quantity || 1} available · {formatCurrency(animal.price)} {getAnimalPriceUnitLabel(animal.priceUnit)}</span>
             </div>
           </div>
+          {(animal.pickupLocation || animal.location) && fulfillmentMethod === 'pickup' && (
+            <p className="purchase-flow-pickup-location"><MapPin size={15} aria-hidden="true" /> Pickup at {animal.pickupLocation || animal.location}</p>
+          )}
           <FormField id="purchase-quantity" label="Quantity" hint={`Choose from ${animal.quantity || 1} currently available.`}>
               <input
                 id="purchase-quantity"
@@ -509,9 +502,17 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           </FormField>
           {purchaseQuantity && (
             <div className="purchase-flow-price-estimate" role="status">
-              <span>Listed animal amount</span>
-              <strong>{purchaseAmountEstimate == null ? 'Ask the seller for a quote' : formatCurrency(purchaseAmountEstimate)}</strong>
-              {purchaseAmountEstimate != null && <small>Delivery fee is separate and confirmed by the seller.</small>}
+              <span>Order estimate</span>
+              <div><span>Livestock</span><strong>{purchaseAmountEstimate == null ? 'Seller quote needed' : formatCurrency(purchaseAmountEstimate)}</strong></div>
+              <div>
+                <span>{fulfillmentMethod === 'pickup' ? 'Pickup' : 'Delivery'}</span>
+                <strong>{fulfillmentMethod === 'pickup' ? formatCurrency(0) : 'Seller will confirm'}</strong>
+              </div>
+              <div className="purchase-flow-price-total">
+                <span>Estimated total</span>
+                <strong>{purchaseAmountEstimate == null ? 'Pending seller quote' : formatCurrency(purchaseAmountEstimate)}</strong>
+              </div>
+              <small>{fulfillmentMethod === 'pickup' ? 'Pickup has no delivery charge.' : 'The seller confirms the delivery fee before you pay.'}</small>
             </div>
           )}
           <fieldset className="purchase-flow-choice">
@@ -565,12 +566,12 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
             <label className={paymentMethod === 'demo_online' ? 'is-selected' : ''}>
               <input type="radio" name="payment-method" value="demo_online" checked={paymentMethod === 'demo_online'} onChange={() => setPaymentMethod('demo_online')} />
               <ShieldCheck size={18} aria-hidden="true" />
-              <span><strong>Online checkout demo</strong><small>Simulation only · no money will be charged</small></span>
+              <span><strong>Online payment (demo)</strong><small>Pay after the seller confirms the order total. Simulation only.</small></span>
             </label>
-            <label className={paymentMethod === 'cash_on_delivery' ? 'is-selected' : ''}>
-              <input type="radio" name="payment-method" value="cash_on_delivery" checked={paymentMethod === 'cash_on_delivery'} onChange={() => setPaymentMethod('cash_on_delivery')} />
+            <label className={paymentMethod === 'cash' ? 'is-selected' : ''}>
+              <input type="radio" name="payment-method" value="cash" checked={paymentMethod === 'cash'} onChange={() => setPaymentMethod('cash')} />
               <Banknote size={18} aria-hidden="true" />
-              <span><strong>Cash at handover</strong><small>Pay directly to the seller when you collect or receive it</small></span>
+              <span><strong>{fulfillmentMethod === 'pickup' ? 'Cash at pickup' : 'Cash on delivery'}</strong><small>Pay the seller directly when the animal is handed over</small></span>
             </label>
           </fieldset>
           {purchaseMode === 'negotiation' && (
@@ -586,7 +587,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
           <p className="purchase-flow-disclaimer">
             {fulfillmentMethod === 'pickup'
               ? 'Pickup has no delivery fee. Any future online payment integration will be separate; this demo never processes a charge.'
-              : 'No delivery cost is added now. The seller must quote the fee and you can review it before the demo checkout. No real payment is processed.'}
+              : 'The seller will quote delivery before accepting. You can review the final total before demo checkout or pay cash at handover.'}
           </p>
           {actionError && (
             <p
@@ -615,7 +616,7 @@ const AnimalDetails = ({ favorites = [], onToggleFavorite }) => {
                   (fulfillmentMethod === 'delivery' && !deliveryAddressId) ||
                   (purchaseMode === 'direct_purchase' && purchaseAmountEstimate == null)}
               >
-                {submitting ? 'Sending request…' : purchaseMode === 'direct_purchase' ? 'Place order request' : 'Send negotiation request'}
+                {submitting ? 'Creating order…' : purchaseMode === 'direct_purchase' ? 'Confirm order' : 'Send negotiation request'}
               </Button>
             )}
           </div>
